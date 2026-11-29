@@ -560,7 +560,11 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 pendingMoveError = MoveError(message, moves.singleOrNull()?.source?.absolutePath ?: oldRoot.absolutePath)
                 visibleSettings?.showPendingMoveError()
             } else {
-                Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+                val completed = reports.sumOf { (_, outcome) ->
+                    outcome.getOrThrow().let { it.copied + it.alreadyPresent }
+                }
+                val summary = resources.getQuantityString(R.plurals.migration_success, completed, completed)
+                Toast.makeText(applicationContext, summary, Toast.LENGTH_LONG).show()
             }
         }
     }

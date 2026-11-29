@@ -536,6 +536,10 @@
     <string name="migration_engine_folder_overlap">An engine still uses the original folder or an overlapping folder. Review per-engine save folders before moving these files.</string>
     <string name="migration_failed">Couldn\'t move the saves: %1$s</string>
     <string name="migration_result">Moved %1$d. Found %2$d already at the destination. Left %3$d in place due to conflicts. Failed to move %4$d.</string>
+    <plurals name="migration_success">
+        <item quantity="one">%1$d save file is at the new location.</item>
+        <item quantity="other">%1$d save files are at the new location.</item>
+    </plurals>
     <string name="migration_remaining">Check the original folder for items that could not be moved:\n%1$s</string>
     <plurals name="migration_progress">
         <item quantity="one">%1$d file checked. The move continues if you close this window.</item>
