@@ -474,7 +474,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     private fun migrate(source: File, destination: File) {
         if (!migrating.compareAndSet(false, true)) return
         val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
-        count.text = getString(R.string.migration_progress, 0)
+        count.text = resources.getQuantityString(R.plurals.migration_progress, 0, 0)
         val sheet = Sheet(this).title(R.string.moving_saves_title).content(count).show()
         Async.load(applicationContext, work = {
             runCatching {
@@ -486,7 +486,11 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 }
                 check(!overlapsEngineFolder) { getString(R.string.migration_engine_folder_overlap) }
                 store.migrate(source, destination) { done ->
-                    if (done % PROGRESS_EVERY == 0) Async.onMain(this) { count.text = getString(R.string.migration_progress, done) }
+                    if (done == 1 || (done > 0 && done % PROGRESS_EVERY == 0)) {
+                        Async.onMain(this) {
+                            count.text = resources.getQuantityString(R.plurals.migration_progress, done, done)
+                        }
+                    }
                 }
             }
         }) { result ->
