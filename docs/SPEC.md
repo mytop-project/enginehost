@@ -1005,3 +1005,6 @@ All changes land on `develop` first. Pushes to `develop` produce no builds, and 
 Promote a selected set of commits and their dependencies to `unstable` when they are ready for an Unstable build. A full promotion can fast-forward when the histories allow it. After a selective promotion, review the remaining changes and merge or cherry-pick them as appropriate. Promote from `unstable` to `testing`, then from `testing` to `stable`.
 
 Every push to a release branch builds its resulting tip, even if it only changes documentation. Push separately if each commit in a batch needs an individual build. Publishing follows the branch that built the APK. A stale build cannot replace the rolling Testing or Stable release after a newer promotion.
+## Downstream library build diagnostics
+
+The library-check workflow runs the same debug build and unit tests with Gradle info-level repository diagnostics. This distinguishes unavailable plugin artifacts and repository transport failures from compilation failures without changing product dependency versions or enabling debug-level header logging. Source: root coordination, 2026-11-27, following two failed Kotlin2.2.21 resolutions while the same Enginehost main commit built successfully in its app workflow.
