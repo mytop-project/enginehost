@@ -137,9 +137,13 @@ object SaveBackups {
             throw SafetyBackupFailed(error)
         }
         if (!backupAvailable(backup, backups)) throw BackupUnavailable()
+        val destinations = named(sources)
+        val destinationNames = destinations.map { (_, name) -> name }.toSet()
+        val entries = backup.list() ?: throw BackupUnavailable()
         var files = 0
-        var skipped = 0
-        for ((source, name) in named(sources)) {
+        // A backup can have folders from a previous save layout. Report those as left out.
+        var skipped = entries.count { it !in destinationNames }
+        for ((source, name) in destinations) {
             val from = File(backup, name)
             val copied = copyTree(from, source, overwrite = true) { onFile(files + it) }
             files += copied.files
