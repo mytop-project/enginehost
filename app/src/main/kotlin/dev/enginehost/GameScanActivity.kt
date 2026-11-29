@@ -149,8 +149,11 @@ class GameScanActivity : EnginehostActivity() {
     }
 
     private fun startScan(folder: File, full: Boolean) {
-        showRoot(folder.path)
-        ScanController.start(this, folder, full)
+        if (ScanController.start(this, folder, full)) {
+            showRoot(folder.path)
+        } else {
+            Toast.makeText(this, R.string.scan_already_running, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openFolderPickerWhenAllowed() {

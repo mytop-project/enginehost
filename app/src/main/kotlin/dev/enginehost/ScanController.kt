@@ -103,8 +103,8 @@ object ScanController {
 
     /** Starts walking [root]; [full] ignores everything already learned. A scan already running is left alone. */
     @Synchronized
-    fun start(context: Context, root: File, full: Boolean = false) {
-        if (running) return
+    fun start(context: Context, root: File, full: Boolean = false): Boolean {
+        if (running) return false
         stopRequested = false
         val app = context.applicationContext
         val rootPath = root.path
@@ -147,6 +147,7 @@ object ScanController {
             priority = Thread.MIN_PRIORITY + 1
             name = "enginehost-scan-control"
         }.start()
+        return true
     }
 
     /** Stops the walk or size pass. What was found or fully measured so far is kept. */
