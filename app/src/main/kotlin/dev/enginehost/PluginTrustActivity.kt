@@ -140,6 +140,10 @@ class PluginTrustActivity : EnginehostActivity() {
     private fun render() {
         val generation = ++listGeneration
         val requestedPackage = intent.getStringExtra(EXTRA_BUNDLE)
+        if (list.childCount == 0) {
+            emptyState.setText(R.string.plugin_installed_loading)
+            emptyState.visibility = View.VISIBLE
+        }
         Async.load(this, work = {
             // Keep builds of a line together, newest first.
             val installed = PluginRegistry.discoverAll(this)
@@ -154,6 +158,7 @@ class PluginTrustActivity : EnginehostActivity() {
             installed.map { factsOf(it, replacements) }
         }, failed = {
             if (generation == listGeneration) {
+                if (list.childCount == 0) emptyState.setText(R.string.plugin_installed_load_failed)
                 Sheet(this).message(R.string.plugin_installed_load_failed)
                     .choice(R.string.plugin_updates_load_retry) { render() }
                     .choice(R.string.close) {}
@@ -175,6 +180,7 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun showPlugins(cards: List<CardFacts>, requestedPackage: String?) {
         list.removeAllViews()
+        emptyState.setText(R.string.trust_empty)
         emptyState.visibility = if (cards.isEmpty()) View.VISIBLE else View.GONE
         // Showing one plugin (just installed) is not the place for the updates of the others.
         if (requestedPackage == null) renderUpdates(cards.map { it.plugin }) else updatesPanel.visibility = View.GONE

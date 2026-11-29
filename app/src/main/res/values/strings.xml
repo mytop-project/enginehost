@@ -185,6 +185,7 @@
     <string name="updates_done">Updated %1$d, %2$d failed: %3$s</string>
     <string name="plugin_updates_load_failed">Couldn\'t read available plugin updates.</string>
     <string name="plugin_installed_load_failed">Couldn\'t read the installed plugins.</string>
+    <string name="plugin_installed_loading">Loading installed plugins…</string>
     <string name="plugin_updates_load_retry">Try again</string>
     <string name="plugin_remove_failed">Couldn\'t remove this plugin build.</string>
     <string name="plugin_replacement_cleanup_failed">The replacement was installed, but the old plugin build could not be removed.</string>
