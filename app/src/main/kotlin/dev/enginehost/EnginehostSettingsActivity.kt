@@ -536,12 +536,19 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             .message(error.message + "\n\n" + getString(R.string.migration_remaining, error.sourcePath))
             .choice(R.string.ok, pick = acknowledge)
             .choice(R.string.copy_save_folder_path) {
-                val clipboard = getSystemService(ClipboardManager::class.java)
-                clipboard?.setPrimaryClip(ClipData.newPlainText(getString(R.string.settings_save_folder), error.sourcePath))
-                if (clipboard != null && android.os.Build.VERSION.SDK_INT < 33) {
-                    Toast.makeText(this, R.string.save_folder_path_copied, Toast.LENGTH_SHORT).show()
+                val copied = runCatching {
+                    val clipboard = requireNotNull(getSystemService(ClipboardManager::class.java))
+                    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.settings_save_folder), error.sourcePath))
                 }
-                acknowledge()
+                if (copied.isSuccess) {
+                    if (android.os.Build.VERSION.SDK_INT < 33) {
+                        Toast.makeText(this, R.string.save_folder_path_copied, Toast.LENGTH_SHORT).show()
+                    }
+                    acknowledge()
+                } else {
+                    Toast.makeText(this, R.string.save_folder_path_copy_failed, Toast.LENGTH_LONG).show()
+                    showPendingMoveError()
+                }
             }
             .onCancel(acknowledge)
             .show()

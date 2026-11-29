@@ -527,6 +527,7 @@
     <string name="save_move_result_title">Save move result</string>
     <string name="copy_save_folder_path">Copy original folder path</string>
     <string name="save_folder_path_copied">Folder path copied</string>
+    <string name="save_folder_path_copy_failed">Could not copy the folder path.</string>
     <string name="not_now">Not now</string>
     <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>
     <string name="migration_source_changed">The original save folder changed since the move was offered. Check its location before moving the files.</string>
