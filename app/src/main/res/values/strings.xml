@@ -452,7 +452,7 @@
     <string name="saves_none_restored">No save files were restored. Check this backup or choose another.</string>
     <string name="saves_restore_failed">Couldn\'t finish restoring saves. Check that the backup and save folders are available.</string>
     <string name="saves_restore_safety_failed">Enginehost stopped before restoring because it couldn\'t back up your current saves. Check the storage and try again.</string>
-    <string name="saves_copied">Copied to %1$s</string>
+    <string name="saves_export_incomplete">Export incomplete.</string>
     <string name="saves_folder_picker_unavailable">Android could not open the folder picker.</string>
     <string name="saves_choose_another_folder">Choose another folder</string>
     <string name="saves_none_exported">No save files were copied. Check that the saves and destination folder are available.</string>
@@ -471,6 +471,10 @@
     <plurals name="saves_restored">
         <item quantity="one">Restored %d file.</item>
         <item quantity="other">Restored %d files.</item>
+    </plurals>
+    <plurals name="saves_copied">
+        <item quantity="one">Copied %1$d file to %2$s</item>
+        <item quantity="other">Copied %1$d files to %2$s</item>
     </plurals>
     <plurals name="saves_files_done">
         <item quantity="one">%d file</item>

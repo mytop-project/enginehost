@@ -186,7 +186,11 @@ class SavesSheet(
                 } catch (error: SaveBackups.NoSavesCopied) {
                     return@run activity.getString(R.string.saves_none_exported) + skippedNote(error.skipped)
                 }
-                activity.getString(R.string.saves_copied, target.absolutePath) + skippedNote(copied.skipped)
+                val summary = activity.resources.getQuantityString(
+                    R.plurals.saves_copied, copied.files, copied.files, target.absolutePath,
+                )
+                val partial = if (copied.skipped > 0) activity.getString(R.string.saves_export_incomplete) + "\n" else ""
+                partial + summary + skippedNote(copied.skipped)
             }
         }
         try {
