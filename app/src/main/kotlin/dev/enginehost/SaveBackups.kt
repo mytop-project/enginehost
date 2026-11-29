@@ -27,7 +27,7 @@ import java.util.Locale
  */
 object SaveBackups {
     /** One backup: where it is, when it was taken (from its name) and its size. */
-    class Backup(val folder: File, val takenAt: Long, val bytes: Long) {
+    class Backup(val folder: File, val takenAt: Long, val bytes: Long?) {
         val partial: Boolean get() = folder.name.endsWith(PARTIAL_SUFFIX)
     }
 
@@ -105,7 +105,11 @@ object SaveBackups {
             .mapNotNull { folder ->
                 val stamp = backupName.matchEntire(folder.name)?.groupValues?.get(1) ?: return@mapNotNull null
                 val takenAt = runCatching { timestamp.parse(stamp)?.time }.getOrNull() ?: return@mapNotNull null
-                val bytes = sizeOf(folder.toPath()) ?: return@mapNotNull null
+                val bytes = try {
+                    sizeOf(folder.toPath()) ?: return@mapNotNull null
+                } catch (_: IOException) {
+                    null
+                }
                 Backup(folder, takenAt, bytes)
             }
             .sortedWith(compareByDescending<Backup> { it.takenAt }.thenByDescending {

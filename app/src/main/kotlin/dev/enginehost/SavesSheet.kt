@@ -75,7 +75,8 @@ class SavesSheet(
             val dateCounts = datedBackups.groupingBy { (_, date) -> date }.eachCount()
             Sheet(activity).title(R.string.saves_restore).apply {
                 datedBackups.forEach { (backup, date) ->
-                    val size = Formatter.formatShortFileSize(activity, backup.bytes)
+                    val size = backup.bytes?.let { Formatter.formatShortFileSize(activity, it) }
+                        ?: activity.getString(R.string.saves_backup_size_unavailable)
                     val title = if ((dateCounts[date] ?: 0) > 1) "$date\n${backup.folder.name}" else date
                     choice(
                         title,
