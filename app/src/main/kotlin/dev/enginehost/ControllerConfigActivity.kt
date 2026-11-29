@@ -49,7 +49,7 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
      * Null means no capture is open.
      */
     private var hotkeyCapture: LinkedHashSet<Int>? = null
-    private val hotkeyHeld = mutableSetOf<Int>()
+    private val hotkeyHeld = mutableSetOf<Pair<Int, Int>>()
 
     /** null = the global map every engine inherits from. */
     private var scope: String? = null
@@ -363,11 +363,11 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
                 KeyEvent.ACTION_DOWN -> {
                     if (event.repeatCount != 0) return true
                     pending += event.keyCode
-                    hotkeyHeld += event.keyCode
+                    hotkeyHeld += event.deviceId to event.keyCode
                     render()
                 }
                 KeyEvent.ACTION_UP -> {
-                    if (!hotkeyHeld.remove(event.keyCode)) return true
+                    if (!hotkeyHeld.remove(event.deviceId to event.keyCode)) return true
                     if (event.isCanceled) {
                         cancelCapture()
                         return true
@@ -433,7 +433,13 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
     }
 
     override fun onInputDeviceAdded(deviceId: Int) = render()
-    override fun onInputDeviceRemoved(deviceId: Int) = render()
+    override fun onInputDeviceRemoved(deviceId: Int) {
+        if (hotkeyHeld.any { (heldDevice, _) -> heldDevice == deviceId }) {
+            cancelCapture()
+        } else {
+            render()
+        }
+    }
     override fun onInputDeviceChanged(deviceId: Int) = render()
 
     companion object {
