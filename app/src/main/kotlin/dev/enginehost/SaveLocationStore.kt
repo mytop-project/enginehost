@@ -149,7 +149,9 @@ class SaveLocationStore(context: Context) {
             val to = destination.canonicalFile
             require(from.isDirectory) { "The original save folder is no longer available." }
             if (from == to) return MigrationResult(0, 0, 0)
-            require(!to.toPath().startsWith(from.toPath())) { "The destination cannot be inside the source" }
+            require(!to.toPath().startsWith(from.toPath()) && !from.toPath().startsWith(to.toPath())) {
+                "The original and destination save folders overlap. Choose a separate folder to move these saves."
+            }
 
             var copied = 0
             var conflicts = 0
