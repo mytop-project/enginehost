@@ -170,10 +170,13 @@ class SavesSheet(
         launcher = activity.activityResultRegistry.register(key, ActivityResultContracts.StartActivityForResult()) { result ->
             launcher?.unregister()
             if (result.resultCode != Activity.RESULT_OK) return@register
-            val uri = result.data?.data ?: return@register
-            val destination = StorageFolder.absolutePath(uri)
+            val destination = result.data?.data?.let { StorageFolder.absolutePath(it) }
             if (destination == null) {
-                Toast.makeText(activity, R.string.choose_shared_storage_folder, Toast.LENGTH_LONG).show()
+                Sheet(activity).title(R.string.saves_copy)
+                    .message(R.string.choose_shared_storage_folder)
+                    .choice(R.string.saves_choose_another_folder) { pickDestination() }
+                    .choice(android.R.string.cancel) {}
+                    .show()
                 return@register
             }
             run(R.string.saves_copying, R.string.saves_export_result, R.string.saves_export_failed) { count ->
