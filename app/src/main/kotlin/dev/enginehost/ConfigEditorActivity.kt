@@ -50,6 +50,7 @@ class ConfigEditorActivity : EnginehostActivity() {
     /** A picked folder waiting for all-files access to be granted before it is opened. */
     private var pendingFolder: File? = null
     private var loadedDocument = JSONObject()
+    private var saving = false
 
     private var engine: String? = null
     private var engineContext: String? = null
@@ -797,6 +798,7 @@ class ConfigEditorActivity : EnginehostActivity() {
      * user explicitly flags to do so, and with a warning" ([GameConfigs]).
      */
     private fun save() {
+        if (saving) return
         val folder = folderPath ?: return report(R.string.could_not_save, getString(R.string.choose_folder_first))
         val document = try {
             buildDocument().also { EngineConfigReader.parseDocument(it.toString()) }
@@ -805,7 +807,12 @@ class ConfigEditorActivity : EnginehostActivity() {
             return report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
         }
         val toFolder = saveToFolderSwitch.isChecked
-        Async.load(this, work = { File(folder, CONFIG_FILE_NAME).isFile }) { folderHasConfig ->
+        setSaving(true)
+        Async.load(this, work = { File(folder, CONFIG_FILE_NAME).isFile }, failed = { error ->
+            setSaving(false)
+            report(R.string.could_not_save, ErrorText.of(this, error, R.string.config_needs_attention))
+        }) { folderHasConfig ->
+            setSaving(false)
             if (toFolder && folderHasConfig) {
                 Sheet(this).warning()
                     .title(R.string.replace_folder_config_title)
@@ -821,6 +828,8 @@ class ConfigEditorActivity : EnginehostActivity() {
 
     /** Writes the setup off the main thread, then says where it went. */
     private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean) {
+        if (saving || folderPath != folder) return
+        setSaving(true)
         Async.load(this, work = {
             GameConfigStore.of(this).set(folder, document)
             val folderError = if (toFolder) runCatching { FolderConfigFile.write(folder, document) }.exceptionOrNull() else null
@@ -830,8 +839,11 @@ class ConfigEditorActivity : EnginehostActivity() {
             } else null
             Triple(File(folder, CONFIG_FILE_NAME).isFile, folderError, cleanupError)
         }, failed = { error ->
+            setSaving(false)
             report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
         }) { (folderHasConfig, folderError, cleanupError) ->
+            setSaving(false)
+            if (folderPath != folder) return@load
             loadedDocument = document
             showTestingRow()
             showConfigSource(folderHasConfig = folderHasConfig)
@@ -851,6 +863,11 @@ class ConfigEditorActivity : EnginehostActivity() {
                 toast(getString(if (toFolder) R.string.saved_in_enginehost_and_folder else R.string.saved_in_enginehost))
             }
         }
+    }
+
+    private fun setSaving(inProgress: Boolean) {
+        saving = inProgress
+        findViewById<Button>(R.id.saveConfigButton).isEnabled = !inProgress
     }
 
     /** Says where this game's setup comes from, so a save that does not apply is never a surprise. */
