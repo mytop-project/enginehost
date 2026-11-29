@@ -268,12 +268,19 @@ class PluginTrustActivity : EnginehostActivity() {
                 }
             }
             failed to lastError
+        }, failed = { error ->
+            updating = false
+            Toast.makeText(this, ErrorText.of(this, error, R.string.core_install_failed), Toast.LENGTH_LONG).show()
+            render()
         }) { (failed, lastError) ->
             updating = false
             if (failed > 0) {
                 Toast.makeText(
                     this, getString(R.string.updates_done, updates.size - failed, failed, lastError), Toast.LENGTH_LONG,
                 ).show()
+            } else {
+                val message = resources.getQuantityString(R.plurals.updates_succeeded, updates.size, updates.size)
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             }
             render()
         }
