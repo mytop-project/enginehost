@@ -466,8 +466,8 @@
         <item quantity="other">%d files</item>
     </plurals>
     <plurals name="saves_skipped">
-        <item quantity="one">%d item was left out: a link, or a file it couldn\'t read.</item>
-        <item quantity="other">%d items were left out: links, or files it couldn\'t read.</item>
+        <item quantity="one">%d item was left out: a link or an item that couldn\'t be copied.</item>
+        <item quantity="other">%d items were left out: links or items that couldn\'t be copied.</item>
     </plurals>
     <string name="section_history">History</string>
     <string name="core_value">%1$s · %2$s</string>

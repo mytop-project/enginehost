@@ -203,8 +203,13 @@ object SaveBackups {
         Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
                 if (attrs.isSymbolicLink) return FileVisitResult.SKIP_SUBTREE
-                Files.createDirectories(to.toPath().resolve(root.relativize(dir).toString()))
-                return FileVisitResult.CONTINUE
+                return try {
+                    Files.createDirectories(to.toPath().resolve(root.relativize(dir).toString()))
+                    FileVisitResult.CONTINUE
+                } catch (_: IOException) {
+                    skipped++
+                    FileVisitResult.SKIP_SUBTREE
+                }
             }
 
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
