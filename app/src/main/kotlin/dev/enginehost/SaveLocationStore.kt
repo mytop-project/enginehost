@@ -104,7 +104,13 @@ class SaveLocationStore(context: Context) {
         val canonical = folder.canonicalFile
         require(canonical.isDirectory || canonical.mkdirs()) { "Could not create the selected folder" }
         require(canonical.canWrite()) { "The selected folder is not writable" }
-        saveRootFor(canonical)
+        val ordinary = File(canonical, "saves").canonicalFile
+        val synced = syncedRootIn(canonical).canonicalFile
+        require(!ordinary.toPath().startsWith(synced.toPath()) && !synced.toPath().startsWith(ordinary.toPath())) {
+            "The ordinary and synced save folders overlap. Choose a different save root."
+        }
+        ensureUsable(ordinary)
+        ensureUsable(synced)
         return canonical
     }
 
