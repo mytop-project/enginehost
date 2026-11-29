@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Environment
 import java.io.File
 import java.io.FileInputStream
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 
 /**
@@ -201,6 +202,8 @@ class SaveLocationStore(context: Context) {
                                 partial.delete()
                             }
                         }
+                    } catch (_: FileAlreadyExistsException) {
+                        conflicts++
                     } catch (_: Exception) {
                         failures++
                     }
