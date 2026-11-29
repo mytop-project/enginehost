@@ -90,8 +90,12 @@ class SavesSheet(
                 if (backup.partial) R.string.saves_restore_partial_message else R.string.saves_restore_message,
             )
             .choice(R.string.saves_restore_confirm) {
-                run(R.string.saves_restoring) { count ->
-                    val copied = SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)
+                run(R.string.saves_restoring, R.string.saves_restore_failed) { count ->
+                    val copied = try {
+                        SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)
+                    } catch (error: SaveBackups.SafetyBackupFailed) {
+                        return@run ErrorText.of(activity, error, R.string.saves_restore_safety_failed)
+                    }
                     Async.onMain(activity, onChanged)
                     val result = if (copied.files == 0) {
                         activity.getString(R.string.saves_none_restored)

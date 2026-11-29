@@ -429,6 +429,8 @@
     <string name="saves_restore_partial_message">Some files were skipped when this backup was made. Your current saves are backed up first, and files missing from this backup are kept.</string>
     <string name="saves_restore_confirm">Restore</string>
     <string name="saves_none_restored">No save files were restored. Check this backup or choose another.</string>
+    <string name="saves_restore_failed">Couldn\'t finish restoring saves. Check that the backup and save folders are available.</string>
+    <string name="saves_restore_safety_failed">Enginehost stopped before restoring because it couldn\'t back up your current saves. Check the storage and try again.</string>
     <string name="saves_copied">Copied to %1$s</string>
     <string name="saves_none_exported">No save files were copied. Check that the saves and destination folder are available.</string>
     <string name="saves_export_failed">Couldn\'t copy the saves. Check the storage or choose another folder.</string>

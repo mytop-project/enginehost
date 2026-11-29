@@ -35,6 +35,7 @@ object SaveBackups {
     class Copied(val files: Int, val skipped: Int)
 
     class NoSavesCopied(val skipped: Int) : IOException()
+    class SafetyBackupFailed(cause: IOException) : IOException(cause)
 
     private const val BACKUPS = "save-backups"
     private const val STAMP = "yyyy-MM-dd'T'HH-mm-ss"
@@ -116,7 +117,11 @@ object SaveBackups {
             throw IOException("The selected save backup is unavailable")
         }
         // Keep the same source names in the safety copy even if a folder is currently absent.
-        backUp(sources, backups, now, requireComplete = true, onFile = {})
+        try {
+            backUp(sources, backups, now, requireComplete = true, onFile = {})
+        } catch (error: IOException) {
+            throw SafetyBackupFailed(error)
+        }
         var files = 0
         var skipped = 0
         for ((source, name) in named(sources)) {
