@@ -33,6 +33,19 @@ starting point. They can query installed support through the read-only URI
 `content://dev.enginehost.capabilities/installed`; bundle selection remains
 Enginehost's responsibility.
 
+The installed-capabilities cursor has one row per capability of an installed
+engine bundle. Clients can use two optional integer columns in a runtime picker.
+
+| Column | Meaning |
+| --- | --- |
+| `launchCandidate` | `1` if the build survives Enginehost's default build selection. Denied builds and superseded builds have `0`. |
+| `needsApproval` | `1` if the installed build is still pending approval. |
+
+Read these columns by name when present. Older providers omit them. Both
+fields describe an installed build at query time. Enginehost resolves each
+actual launch from the game configuration, including any plugin version
+allowlist and runtime requirements.
+
 ## The contract
 
 The names below (the actions, the extras, the `enginehost.json` keys) are held once, in `mytop-project/mytop-net`'s
