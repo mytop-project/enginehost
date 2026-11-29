@@ -5,6 +5,7 @@ import android.os.Environment
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
 
 /**
  * Where saves go. One shared root is the default for every engine, and an
@@ -262,20 +263,31 @@ class EarlierSaves(val from: File, val to: File, val missing: List<String>) {
         missing.forEach { path ->
             val source = File(from, path)
             val target = File(to, path)
-            val partial = File(target.parentFile, ".${target.name}.enginehost-copy")
             val done = runCatching {
                 if (target.exists()) return@runCatching false
-                target.parentFile?.mkdirs()
-                source.inputStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
-                sameContents(source, partial) && !target.exists() && partial.renameTo(target)
+                val parent = requireNotNull(target.parentFile)
+                parent.mkdirs()
+                val partial = File.createTempFile(".enginehost-copy-", ".part", parent)
+                try {
+                    source.inputStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
+                    if (!sameContents(source, partial)) return@runCatching false
+                    synchronized(copyPlacementLock) {
+                        if (target.exists()) return@synchronized false
+                        Files.move(partial.toPath(), target.toPath())
+                        true
+                    }
+                } finally {
+                    partial.delete()
+                }
             }.getOrDefault(false)
-            partial.delete()
             if (done) copied++ else if (!target.exists()) failed++
         }
         return Copied(copied, failed)
     }
 
     companion object {
+        private val copyPlacementLock = Any()
+
         fun find(from: File, to: File): EarlierSaves? {
             val missing = from.walkTopDown().filter { it.isFile }
                 .map { it.relativeTo(from).invariantSeparatorsPath }
