@@ -405,6 +405,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         }
     }
 
+    private var movePrompt: android.app.Dialog? = null
+
     private fun changeRoot(newRoot: File) {
         if (migrating.get()) {
             Toast.makeText(this, R.string.migration_running, Toast.LENGTH_LONG).show()
@@ -414,6 +416,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         runCatching { store.selectRoot(newRoot) }.onFailure {
             Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
         }.onSuccess {
+            movePrompt?.dismiss()
+            movePrompt = null
             refresh()
             if (oldSaves == null) return@onSuccess
             val destination = runCatching {
@@ -423,12 +427,15 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 null
             }
             if (destination != null) {
-                Sheet(this)
+                var prompt: android.app.Dialog? = null
+                prompt = Sheet(this)
                     .title(R.string.move_saves_title)
                     .message(getString(R.string.move_saves_message, oldSaves.absolutePath, destination.absolutePath))
                     .choice(R.string.migrate) { migrate(oldSaves, destination) }
                     .choice(R.string.not_now) {}
+                    .onDismiss { if (movePrompt === prompt) movePrompt = null }
                     .show()
+                movePrompt = prompt
             }
         }
     }
