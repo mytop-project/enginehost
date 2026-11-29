@@ -89,9 +89,10 @@ class HostMenuCombo(private val combo: Set<Int>) {
         class Open(val stuck: Set<Int>) : Verdict
     }
 
-    fun down(keyCode: Int): Verdict {
+    fun down(keyCode: Int, repeated: Boolean = false): Verdict {
         if (combo.isEmpty() || keyCode !in combo) return Verdict.Pass
         if (engaged) return Verdict.Consume
+        if (repeated) return Verdict.Pass
         val alreadyDelivered = held.toSet()
         held += keyCode
         if (!held.containsAll(combo)) return Verdict.Pass

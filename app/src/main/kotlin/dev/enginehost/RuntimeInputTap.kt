@@ -133,7 +133,7 @@ class RuntimeInputTap(private val activity: Activity) : InputManager.InputDevice
             HostMenuCombo(customCombo ?: HostMenuHotkeyStore.DEFAULT_COMBO)
         }
         val verdict = when (corrected.action) {
-            KeyEvent.ACTION_DOWN -> combo.down(shortcutKey)
+            KeyEvent.ACTION_DOWN -> combo.down(shortcutKey, repeated = event.repeatCount > 0)
             KeyEvent.ACTION_UP -> combo.up(shortcutKey)
             else -> HostMenuCombo.Verdict.Pass
         }
