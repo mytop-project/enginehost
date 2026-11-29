@@ -30,6 +30,8 @@
     <string name="filter_favourites_only">Only favourites</string>
     <string name="action_add_favourite">Add to favourites</string>
     <string name="action_remove_favourite">Remove from favourites</string>
+    <string name="favourite_write_failed">Couldn\'t change the favourite. Try again.</string>
+    <string name="library_remove_failed">Couldn\'t remove the game from the library. Try again.</string>
     <string name="install_a_core">Install a core</string>
     <string name="empty_no_cores">No cores installed yet. A core runs one kind of game engine, so install the ones your games need.</string>
     <plurals name="empty_cores_installed">

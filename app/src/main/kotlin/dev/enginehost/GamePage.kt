@@ -32,6 +32,7 @@ class GamePage(
     /** What the primary button does; Play until the state has been read. */
     private var primary = GamePrimary.PLAY
     private var favourite = false
+    private val favouriteWrites = mutableSetOf<File>()
 
     /** Whether the person chose this game's picture, read with the rest of its state. */
     private var chosenPicture = false
@@ -191,10 +192,21 @@ class GamePage(
     /** Marks or unmarks this game as a favourite; the database is written off the main thread. */
     private fun toggleFavourite() {
         val game = folder ?: return
+        if (!favouriteWrites.add(game)) return
         val mark = !favourite
-        showFavourite(mark)
         val library = GameLibraryStore(activity.applicationContext)
-        Async.run { library.setFavourite(game, mark) }
+        Async.load(activity, work = { library.setFavourite(game, mark) }, failed = { error ->
+            favouriteWrites.remove(game)
+            if (folder == game) {
+                Toast.makeText(activity, ErrorText.of(activity, error, R.string.favourite_write_failed), Toast.LENGTH_LONG).show()
+            }
+        }) {
+            favouriteWrites.remove(game)
+            if (folder == game) {
+                showFavourite(mark)
+                refresh()
+            }
+        }
     }
 
     private fun showFavourite(on: Boolean) {
@@ -269,7 +281,9 @@ class GamePage(
             .message(R.string.remove_game_message)
             .choice(R.string.remove, Sheet.Tone.DANGER) {
                 val library = GameLibraryStore(activity.applicationContext)
-                Async.load(activity, work = { library.forget(game) }) { onRemoved() }
+                Async.load(activity, work = { library.forget(game) }, failed = { error ->
+                    Toast.makeText(activity, ErrorText.of(activity, error, R.string.library_remove_failed), Toast.LENGTH_LONG).show()
+                }) { if (folder == game) onRemoved() }
             }
             .show()
     }
