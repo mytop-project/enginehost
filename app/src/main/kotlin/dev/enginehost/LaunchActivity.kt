@@ -665,7 +665,11 @@ class LaunchActivity : EnginehostActivity() {
             handler.postDelayed({ if (!isDestroyed && !isFinishing) launchWhenRuntimeGone(attempt + 1) }, EXIT_RECORD_DELAY_MS)
             return
         }
-        if (alive) Log.w(TAG, "The runtime process outlived the game it was running; launching anyway")
+        if (alive) {
+            HostEvents.record(this, "runtime shutdown timed out before launch")
+            showFailure(getString(R.string.launch_runtime_still_stopping), retry = true)
+            return
+        }
         launch(waitedForRuntime = true)
     }
 

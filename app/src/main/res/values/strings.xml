@@ -735,6 +735,7 @@
     <string name="game_stopped_title">%1$s stopped</string>
     <string name="host_stopped_title">Enginehost stopped</string>
     <string name="launch_retry">Try again</string>
+    <string name="launch_runtime_still_stopping">The previous game is still closing. Wait a moment and try again.</string>
 
     <!-- Reporting a game that will not behave -->
     <string name="report_title">Report a problem</string>
