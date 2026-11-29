@@ -181,14 +181,17 @@ class SaveLocationStore(context: Context) {
                     return@forEach
                 }
                 if (item.isDirectory) {
-                    if (target.isDirectory || target.mkdirs()) directories += item
-                    else failures++
+                    when {
+                        target.isDirectory || target.mkdirs() || target.isDirectory -> directories += item
+                        target.exists() -> conflicts++
+                        else -> failures++
+                    }
                 } else {
                     onFile(filesProcessed++)
                     try {
                         target.parentFile?.mkdirs()
                         if (target.exists()) {
-                            if (!sameContents(item, target)) conflicts++
+                            if (!target.isFile || !sameContents(item, target)) conflicts++
                             else if (item.delete()) alreadyPresent++ else failures++
                         } else {
                             val partial = File.createTempFile(".enginehost-move-", ".part", target.parentFile)
