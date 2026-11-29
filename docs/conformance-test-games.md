@@ -43,7 +43,10 @@ must drop before its next signed build.
 
 ## Layer 1b: on an emulator (built)
 
-Layer 1b is `.github/workflows/conformance-emulator.yml`, nightly and on dispatch on any branch.
+Layer 1b is `.github/workflows/conformance-emulator.yml`, nightly and on dispatch on any branch. Since 2026-11-29 the
+nightly and a dispatch build and test each release channel, `unstable`, `testing` and `stable` (or the one channel
+picked, or the branch it was started on), one job per channel with its own results artifact; a push of the harness
+tests the commit pushed. The owner: "We also need those tests to check all three channels".
 It builds that commit's debug Enginehost and fetches each family's rolling unstable core from
 the core's own releases. It boots an x86_64 API 34 emulator with software GL on the plain AOSP
 image (no Google Play services, whose dying processes took the HTML game's runtime with them on
