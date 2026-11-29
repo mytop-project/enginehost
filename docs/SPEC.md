@@ -997,3 +997,11 @@ plugin came from for it to be trusted".
   pinned key. Repository markers wait for that document to be signed by the key it replaces.
 - **The person is told.** A carried key change is recorded per core, and its details say "Signing key
   changed from … to …". It is a notice, not a review gate.
+
+## Release branches
+
+All changes land on `develop` first. Pushes to `develop` produce no builds, and this branch can run far ahead of the release channels.
+
+Promote a selected set of commits and their dependencies to `unstable` when they are ready for an Unstable build. A full promotion can fast-forward when the histories allow it. After a selective promotion, review the remaining changes and merge or cherry-pick them as appropriate. Promote from `unstable` to `testing`, then from `testing` to `stable`.
+
+Every push to a release branch builds its resulting tip, even if it only changes documentation. Push separately if each commit in a batch needs an individual build. Publishing follows the branch that built the APK. A stale build cannot replace the rolling Testing or Stable release after a newer promotion.

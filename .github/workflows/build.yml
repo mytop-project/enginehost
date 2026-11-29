@@ -2,13 +2,7 @@ name: Android build
 
 on:
   push:
-    # main is the mainline (user, 2026-09-24). Until then the work happened
-    # on codex/engine-bundles while GitHub's default branch sat stale, so
-    # the `latest` tag pointed at a commit the published APK was not built
-    # from, and cloud workers or PRs started from the wrong branch.
-    branches: [main]
-    paths-ignore: ["CLAUDE.md", ".claude/**"]
-  pull_request:
+    branches: [unstable, testing, stable]
   workflow_dispatch:
 
 # Read-only by default. Only the publish job, which runs no build code, gets
@@ -16,14 +10,9 @@ on:
 permissions:
   contents: read
 
-# A push that supersedes a running build cancels it, so two builds of the
-# same branch never race to publish the rolling release.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
+    if: github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.name }}
@@ -110,20 +99,13 @@ jobs:
         run: echo "name=$(sed -n 's/^enginehost\.version=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
 
   publish:
-    # Two releases from one mechanism (build-scripts/release_channel.py,
-    # ported from droidtop's; mytop-project/tracker#122): a permanent, never
-    # overwritten release per green build (publish-build) is Enginehost's
-    # build history, and the rolling "latest" release (publish-latest) is
-    # the one moving pointer AppUpdate.kt reads. The tag for publish-build
-    # is created AT the commit that was built; publish-latest keeps using
-    # --target for the same reason the old inline version did: without it
-    # gh tags the default branch's head, which for weeks was a stale main,
-    # so `latest` named a commit the APK was never built from.
-    #
-    # Its own job so the write token never shares a runner with Gradle: it
-    # downloads the APKs the build job made and runs nothing else.
+    # Keep the release token away from Gradle. Stable also updates the
+    # legacy tag already used by installed copies of Enginehost.
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'
+    concurrency:
+      group: android-release-${{ github.ref_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -170,8 +152,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python3 build-scripts/release_channel.py publish-build outputs
-      - name: Update the rolling "latest" release
+      - name: Update the release channel
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 build-scripts/release_channel.py publish-latest outputs
+          CHANNEL: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CHANNEL" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "A newer commit has been promoted to $CHANNEL."
+            exit 0
+          fi
+          python3 build-scripts/release_channel.py publish-channel "$CHANNEL" outputs
+          if [ "$CHANNEL" = stable ]; then
+            python3 build-scripts/release_channel.py publish-latest outputs
+          fi

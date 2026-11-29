@@ -191,32 +191,39 @@ def publish_build(outputs):
     print(f"Published {tag} at {commit}")
 
 
-def publish_latest(outputs):
+def publish_channel(channel, outputs):
+    if channel not in ("unstable", "testing", "stable", "latest"):
+        sys.exit(f"Unknown release channel: {channel}")
     with open(os.path.join(outputs, "release-info.json")) as f:
         info = json.load(f)
     _check_assets(outputs, info)
     commit = info["commit"]
 
-    title = "Enginehost — latest build"
+    title = f"Enginehost — {channel} build"
     notes = (
         f"Automatically built from commit {commit} (build {info['versionCode']}). "
         f"{ASSETS[0][0]} is the release build; {ASSETS[1][0]} is the debug build for test "
         "rigs. Both are signed with the persistent Enginehost CI key, so either installs over "
         "a previous one without uninstalling. release-info.json is what the in-app update "
-        "check reads. This release is only a pointer to the newest build on main; the "
+        "check reads. This release points to the latest published build of its channel. The "
         f"permanent history lives in the versioned releases (v{info['versionName'].split('-dev.')[0]}"
         "-dev.<build>)."
     )
 
-    gh("release", "delete", "latest", "--yes", "--cleanup-tag", check=False)
+    gh("release", "delete", channel, "--yes", "--cleanup-tag", check=False)
     stage = tempfile.mkdtemp()
     files = []
     for name, source in ASSETS:
         shutil.copyfile(os.path.join(outputs, source), os.path.join(stage, name))
         files.append(os.path.join(stage, name))
-    gh("release", "create", "latest", *files, "--target", commit,
-       "--title", title, "--notes", notes)
-    print(f"Updated the latest release to {commit}")
+    flags = ["--prerelease"] if channel in ("unstable", "testing") else []
+    gh("release", "create", channel, *files, "--target", commit,
+       "--title", title, "--notes", notes, *flags)
+    print(f"Updated the {channel} release to {commit}")
+
+
+def publish_latest(outputs):
+    publish_channel("latest", outputs)
 
 
 def main(argv):
@@ -224,6 +231,8 @@ def main(argv):
         publish_build(argv[1])
     elif len(argv) == 2 and argv[0] == "publish-latest":
         publish_latest(argv[1])
+    elif len(argv) == 3 and argv[0] == "publish-channel":
+        publish_channel(argv[1], argv[2])
     elif len(argv) == 3 and argv[0] == "changelog-entry":
         changelog_entry(argv[1], argv[2])
     else:

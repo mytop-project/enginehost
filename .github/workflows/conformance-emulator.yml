@@ -28,6 +28,7 @@ on:
   # A change to the harness (its scripts and the debug build's adb hooks), the test games or this
   # workflow is run where it is pushed.
   push:
+    branches-ignore: [develop]
     paths:
       - ".github/workflows/conformance-emulator.yml"
       - "tools/core-harness/**"
@@ -43,6 +44,7 @@ concurrency:
 
 jobs:
   emulator:
+    if: github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
