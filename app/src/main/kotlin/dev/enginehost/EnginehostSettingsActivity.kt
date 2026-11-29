@@ -76,7 +76,10 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     /** Where saves go, and where the game browser starts. */
     private fun wireStorageRows() {
         findViewById<View>(R.id.saveRootRow).setOnClickListener {
-            if (saveMoveInProgress()) return@setOnClickListener
+            if (migrating.get()) {
+                showMoveProgress()
+                return@setOnClickListener
+            }
             choose(
                 R.string.settings_save_folder,
                 listOf(
@@ -216,6 +219,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     override fun onPause() {
         if (visibleSettings === this) visibleSettings = null
+        dismissMoveProgress()
         moveErrorSheet?.dismiss()
         moveErrorSheet = null
         super.onPause()
@@ -478,13 +482,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
      */
     private fun migrate(source: File, destination: File) {
         if (!migrating.compareAndSet(false, true)) return
-        val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
-        count.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        count.text = resources.getQuantityString(R.plurals.migration_progress, 0, 0)
-        val sheet = Sheet(this).title(R.string.moving_saves_title)
-            .content(count)
-            .choice(R.string.close) {}
-            .show()
+        moveProgressCount = 0
+        showMoveProgress()
         Async.load(applicationContext, work = {
             runCatching {
                 check(store.saveRoot().canonicalFile == destination) { getString(R.string.migration_destination_changed) }
@@ -497,17 +496,16 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 check(!overlapsEngineFolder) { getString(R.string.migration_engine_folder_overlap) }
                 store.migrate(source, destination) { done ->
                     if (done == 1 || (done > 0 && done % PROGRESS_EVERY == 0)) {
-                        Async.onMain(this) {
-                            if (sheet.isShowing) {
-                                count.text = resources.getQuantityString(R.plurals.migration_progress, done, done)
-                            }
+                        Async.onMain(applicationContext) {
+                            moveProgressCount = done
+                            visibleSettings?.updateMoveProgress()
                         }
                     }
                 }
             }
         }) { result ->
             migrating.set(false)
-            if (Async.alive(this) && sheet.isShowing) sheet.dismiss()
+            visibleSettings?.dismissMoveProgress()
             val message = result.fold(
                 { getString(R.string.migration_result, it.copied, it.alreadyPresent, it.conflicts, it.failures) },
                 { getString(R.string.migration_failed, ErrorText.of(this, it, R.string.folder_unusable_choice)) },
@@ -520,6 +518,34 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private var moveProgressSheet: android.app.Dialog? = null
+    private var moveProgressText: TextView? = null
+
+    private fun showMoveProgress() {
+        if (!migrating.get() || moveProgressSheet?.isShowing == true) return
+        val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
+        count.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        moveProgressText = count
+        val done = moveProgressCount
+        count.text = resources.getQuantityString(R.plurals.migration_progress, done, done)
+        moveProgressSheet = Sheet(this).title(R.string.moving_saves_title)
+            .content(count)
+            .choice(R.string.close) {}
+            .show()
+    }
+
+    private fun updateMoveProgress() {
+        if (moveProgressSheet?.isShowing != true) return
+        val count = moveProgressCount
+        moveProgressText?.text = resources.getQuantityString(R.plurals.migration_progress, count, count)
+    }
+
+    private fun dismissMoveProgress() {
+        moveProgressSheet?.dismiss()
+        moveProgressSheet = null
+        moveProgressText = null
     }
 
     private data class MoveError(val message: String, val sourcePath: String)
@@ -834,5 +860,6 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         // Main-thread state. The activity reference is held only while Settings is resumed.
         private var visibleSettings: EnginehostSettingsActivity? = null
         private var pendingMoveError: MoveError? = null
+        private var moveProgressCount = 0
     }
 }
