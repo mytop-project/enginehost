@@ -683,6 +683,9 @@ class ConfigEditorActivity : EnginehostActivity() {
         editorFields.visibility = View.VISIBLE
         loadedDocument = current?.json?.let { JSONObject(it.toString()) } ?: JSONObject()
         showConfigSource(folderHasConfig = current?.source == GameConfigs.Source.GAME_FOLDER)
+        if (current?.malformed == true) {
+            report(R.string.config_needs_attention, getString(R.string.config_folder_malformed, CONFIG_FILE_NAME))
+        }
         if (current == null && opened.testing == null) toast(getString(R.string.new_configuration))
         intent.getStringExtra(EXTRA_CONFIG)?.takeIf(String::isNotBlank)?.let { callerConfig ->
             runCatching { mergeMissing(loadedDocument, JSONObject(callerConfig)) }

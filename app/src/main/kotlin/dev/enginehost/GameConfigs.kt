@@ -32,7 +32,7 @@ object GameConfigs {
     enum class Source { GAME_FOLDER, ENGINEHOST }
 
     /** A game's config document and where it came from. */
-    class Document(val json: JSONObject, val text: String, val source: Source)
+    class Document(val json: JSONObject, val text: String, val source: Source, val malformed: Boolean = false)
 
     /** The config that applies to [gameFolder] (see the class comment), or null when it has none of its own. */
     fun document(context: Context, gameFolder: File, failOnUnreadableFolder: Boolean = false): Document? {
@@ -47,7 +47,7 @@ object GameConfigs {
             }
             // An unreadable folder file still wins: the resolver reports it, rather than
             // a stored config silently standing in for a file the person can see.
-            return text?.let { Document(JSONObject(), it, Source.GAME_FOLDER) }
+            return text?.let { Document(JSONObject(), it, Source.GAME_FOLDER, malformed = true) }
         }
         return store.get(gameFolder)?.let { Document(it, it.toString(2), Source.ENGINEHOST) }
     }
