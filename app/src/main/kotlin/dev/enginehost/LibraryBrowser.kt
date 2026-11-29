@@ -166,10 +166,17 @@ class LibraryBrowser(
                     val keep = all.indices.filter { supports[it] == query.support }
                     Loaded(keep.map { all[it] }, keep.map { supports[it] }, total)
                 }
-            }.getOrNull() ?: return@background
+            }
             if (gen != generation.get()) return@background
             Async.onMain(activity) {
-                if (gen == generation.get()) render(result)
+                if (gen != generation.get()) return@onMain
+                result.fold(::render) { error ->
+                    val hasRows = adapter.rows.isNotEmpty()
+                    val status = if (hasRows) summary else empty
+                    val message = if (hasRows) R.string.library_refresh_failed else R.string.library_load_failed
+                    status.text = ErrorText.of(activity, error, message)
+                    status.visibility = View.VISIBLE
+                }
             }
         }
     }
