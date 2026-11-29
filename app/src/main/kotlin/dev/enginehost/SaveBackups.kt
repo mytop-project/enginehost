@@ -63,7 +63,7 @@ object SaveBackups {
     /** The backups in [backups], newest first. Sizes are measured, so not for the main thread. */
     fun list(backups: File): List<Backup> {
         if (Files.notExists(backups.toPath())) return emptyList()
-        val folders = backups.listFiles() ?: throw java.io.IOException("Cannot list the save backup folder")
+        val folders = backups.listFiles() ?: throw IOException("Cannot list the save backup folder")
         return folders
             .filter { it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
             .mapNotNull { folder ->
@@ -80,7 +80,9 @@ object SaveBackups {
      * files are copied over them. Files the backup does not hold are left alone.
      */
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Copied {
-        backUp(sources.filter { it.isDirectory }, backups, now)
+        // Keep the same source names in the safety copy even if a folder is currently absent.
+        val (_, safetyCopy) = backUp(sources, backups, now)
+        if (safetyCopy.skipped > 0) throw IOException("Could not back up all current saves before restoring")
         var files = 0
         var skipped = 0
         for ((source, name) in named(sources)) {
@@ -127,7 +129,8 @@ object SaveBackups {
      */
     private fun copyTree(from: File, to: File, overwrite: Boolean = false, onFile: (Int) -> Unit): Copied {
         val root = from.toPath()
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return Copied(0, 0)
+        if (Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) return Copied(0, 0)
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return Copied(0, 1)
         var files = 0
         var skipped = 0
         Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
