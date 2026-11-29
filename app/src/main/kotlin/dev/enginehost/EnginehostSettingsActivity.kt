@@ -72,6 +72,10 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     /** Where saves go, and where the game browser starts. */
     private fun wireStorageRows() {
         findViewById<View>(R.id.saveRootRow).setOnClickListener {
+            if (migrating.get()) {
+                Toast.makeText(this, R.string.migration_running, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             choose(
                 R.string.settings_save_folder,
                 listOf(
