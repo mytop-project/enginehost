@@ -871,6 +871,7 @@ class ConfigEditorActivity : EnginehostActivity() {
     private fun setSaving(inProgress: Boolean) {
         saving = inProgress
         findViewById<Button>(R.id.saveConfigButton).isEnabled = !inProgress
+        findViewById<Button>(R.id.testConfigButton).isEnabled = !inProgress
     }
 
     /** Says where this game's setup comes from, so a save that does not apply is never a surprise. */
@@ -891,13 +892,29 @@ class ConfigEditorActivity : EnginehostActivity() {
      * begin (a toast was missed entirely on the rig, dq-coordinator-23 F15).
      */
     private fun testRun() {
+        if (saving) return
         val folder = folderPath ?: return report(R.string.test_not_started, getString(R.string.choose_folder_first))
-        try {
-            TestingConfigStore.of(this).set(folder, buildDocument())
-            GameRunner.run(this, folder, testing = true)
-        } catch (error: Exception) {
+        fun reportFailure(error: Throwable) {
             showDetectedFields(true)
-            report(R.string.test_not_started, error.message ?: getString(R.string.config_not_ready))
+            report(R.string.test_not_started, ErrorText.of(this, error, R.string.config_not_ready))
+        }
+        val document = try {
+            buildDocument()
+        } catch (error: Exception) {
+            return reportFailure(error)
+        }
+        setSaving(true)
+        Async.load(this, work = { TestingConfigStore.of(this).set(folder, document) }, failed = { error ->
+            setSaving(false)
+            if (folderPath == folder) reportFailure(error)
+        }) {
+            setSaving(false)
+            if (folderPath != folder) return@load
+            try {
+                GameRunner.run(this, folder, testing = true)
+            } catch (error: Exception) {
+                reportFailure(error)
+            }
         }
     }
 
