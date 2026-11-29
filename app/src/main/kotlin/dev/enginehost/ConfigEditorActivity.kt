@@ -52,6 +52,7 @@ class ConfigEditorActivity : EnginehostActivity() {
     private var loadedDocument = JSONObject()
     private var saving = false
     private var folderRequest = 0
+    private var detectionRequest = 0
 
     private var engine: String? = null
     private var engineContext: String? = null
@@ -695,9 +696,12 @@ class ConfigEditorActivity : EnginehostActivity() {
     }
 
     private fun detect(folder: File) {
+        val selection = folderRequest
+        val request = ++detectionRequest
         detectionLabel.setText(R.string.scanning_supplied)
+        findViewById<Button>(R.id.browseAllPluginsButton).visibility = View.GONE
         Async.load(this, work = { runCatching { EngineDetector.detect(EngineRegistryStore.rows(this), folder) } }) { result ->
-            if (folderPath != folder) return@load
+            if (folderPath != folder || folderRequest != selection || detectionRequest != request) return@load
             result.fold(
                 onSuccess = { detection -> applyDetection(detection) },
                 onFailure = { detectionLabel.text = getString(R.string.detection_failed_manual, it.message) },
