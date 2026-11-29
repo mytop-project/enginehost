@@ -825,17 +825,21 @@ class ConfigEditorActivity : EnginehostActivity() {
             GameConfigStore.of(this).set(folder, document)
             if (toFolder) FolderConfigFile.write(folder, document)
             // Saved is the working config now; a pending test is settled by it.
-            TestingConfigStore.of(this).discard(folder)
-            !toFolder && File(folder, CONFIG_FILE_NAME).isFile
+            val cleanup = runCatching { TestingConfigStore.of(this).discard(folder) }
+            (!toFolder && File(folder, CONFIG_FILE_NAME).isFile) to cleanup
         }, failed = { error ->
             report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
-        }) { folderStillApplies ->
+        }) { (folderStillApplies, cleanup) ->
             loadedDocument = document
             showTestingRow()
             showConfigSource(folderHasConfig = toFolder || folderStillApplies)
             if (folderStillApplies) {
                 report(R.string.saved_in_enginehost, getString(R.string.folder_config_still_applies))
-            } else {
+            }
+            val cleanupError = cleanup.exceptionOrNull()
+            if (cleanupError != null) {
+                toast(ErrorText.of(this, cleanupError, R.string.testing_saved_draft_remains))
+            } else if (!folderStillApplies) {
                 toast(getString(if (toFolder) R.string.saved_in_enginehost_and_folder else R.string.saved_in_enginehost))
             }
         }

@@ -50,10 +50,10 @@ class TestingConfigStore(private val directory: File) {
      * never written into the game folder, and is then no longer pending. A
      * game folder's own enginehost.json still takes precedence.
      */
-    fun keep(gameFolder: File, configs: GameConfigStore) {
+    fun keep(gameFolder: File, configs: GameConfigStore): Result<Unit> {
         val pending = checkNotNull(get(gameFolder)) { "No testing configuration is pending for this game" }
         configs.set(gameFolder, pending.config)
-        discard(gameFolder)
+        return runCatching { discard(gameFolder) }
     }
 
     private fun key(gameFolder: File): String = runCatching { gameFolder.canonicalPath }.getOrDefault(gameFolder.absolutePath)

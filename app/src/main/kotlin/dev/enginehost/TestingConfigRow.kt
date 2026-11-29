@@ -40,7 +40,12 @@ object TestingConfigRow {
                     // Keep stores the setup: not on the main thread.
                     Async.load(activity, work = {
                         runCatching { store.keep(folder, GameConfigStore.of(activity)) }.fold(
-                            onSuccess = { activity.getString(R.string.testing_kept) },
+                            onSuccess = { cleanup ->
+                                cleanup.fold(
+                                    onSuccess = { activity.getString(R.string.testing_kept) },
+                                    onFailure = { ErrorText.of(activity, it, R.string.testing_saved_draft_remains) },
+                                )
+                            },
                             onFailure = { ErrorText.of(activity, it, R.string.could_not_save) },
                         )
                     }) { message ->
