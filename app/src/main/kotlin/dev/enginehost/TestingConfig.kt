@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
@@ -35,12 +36,9 @@ class TestingConfigStore(private val directory: File) {
     }
 
     fun set(gameFolder: File, config: JSONObject, now: Long = System.currentTimeMillis()) {
-        directory.mkdirs()
+        Files.createDirectories(directory.toPath())
         val stored = JSONObject().put(PATH, key(gameFolder)).put(SAVED_AT, now).put(CONFIG, JSONObject(config.toString()))
-        val target = file(gameFolder)
-        val temporary = File(directory, target.name + ".tmp")
-        temporary.writeText(stored.toString())
-        check(temporary.renameTo(target)) { "Could not store the testing configuration" }
+        replaceConfigText(file(gameFolder).toPath(), stored.toString())
     }
 
     fun discard(gameFolder: File) {
@@ -89,12 +87,16 @@ object FolderConfigFile {
         require(!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             "$CONFIG_FILE_NAME must be a regular file"
         }
-        val staged = Files.createTempFile(gameFolder.toPath(), ".enginehost-config-", ".tmp")
-        try {
-            staged.toFile().writeText(document.toString(2) + "\n")
-            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            runCatching { Files.deleteIfExists(staged) }
-        }
+        replaceConfigText(target, document.toString(2) + "\n")
+    }
+}
+
+private fun replaceConfigText(target: Path, text: String) {
+    val staged = Files.createTempFile(target.parent, ".enginehost-config-", ".tmp")
+    try {
+        staged.toFile().writeText(text)
+        Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        runCatching { Files.deleteIfExists(staged) }
     }
 }
