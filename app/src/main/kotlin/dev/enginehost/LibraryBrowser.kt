@@ -184,16 +184,20 @@ class LibraryBrowser(
     /** The few games each of Home's shelves shows: the ones played last, and the ones marked as favourites. */
     class Shelves(val continuePlaying: List<GameRow>, val favourites: List<GameRow>)
 
-    /** Reads the shelves on the worker thread and hands them to [onResult] on the main thread. */
-    fun loadShelves(onResult: (Shelves) -> Unit) {
+    /** Reads shelves for the current library query, returning null if they could not be read. */
+    fun loadShelves(onResult: (Shelves?) -> Unit) {
+        val gen = generation.get()
         background {
+            if (gen != generation.get()) return@background
             val shelves = runCatching {
                 Shelves(
                     continuePlaying = library.query(LibraryFilter(sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE).filter { it.playedAt > 0 },
                     favourites = library.query(LibraryFilter(favourites = true, sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE),
                 )
-            }.getOrNull() ?: return@background
-            Async.onMain(activity) { onResult(shelves) }
+            }.getOrNull()
+            Async.onMain(activity) {
+                if (gen == generation.get()) onResult(shelves)
+            }
         }
     }
 
