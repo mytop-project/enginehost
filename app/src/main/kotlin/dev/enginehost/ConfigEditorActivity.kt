@@ -51,6 +51,7 @@ class ConfigEditorActivity : EnginehostActivity() {
     private var pendingFolder: File? = null
     private var loadedDocument = JSONObject()
     private var saving = false
+    private var folderRequest = 0
 
     private var engine: String? = null
     private var engineContext: String? = null
@@ -633,6 +634,7 @@ class ConfigEditorActivity : EnginehostActivity() {
      * thread; a card or a large folder used to stall the screen here (mytop-project/tracker#768).
      */
     private fun openFolder(folder: File) {
+        val request = ++folderRequest
         Async.load(this, work = {
             if (!folder.isDirectory) return@load Opened(false, Result.success(null), null)
             Opened(
@@ -640,7 +642,7 @@ class ConfigEditorActivity : EnginehostActivity() {
                 current = runCatching { GameConfigs.document(this, folder) },
                 testing = runCatching { TestingConfigStore.of(this).get(folder)?.config }.getOrNull(),
             )
-        }) { opened -> showFolder(folder, opened) }
+        }) { opened -> if (request == folderRequest) showFolder(folder, opened) }
     }
 
     private fun showFolder(folder: File, opened: Opened) {
@@ -807,17 +809,23 @@ class ConfigEditorActivity : EnginehostActivity() {
             return report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
         }
         val toFolder = saveToFolderSwitch.isChecked
+        val request = folderRequest
         setSaving(true)
         Async.load(this, work = { File(folder, CONFIG_FILE_NAME).isFile }, failed = { error ->
             setSaving(false)
-            report(R.string.could_not_save, ErrorText.of(this, error, R.string.config_needs_attention))
+            if (request == folderRequest) {
+                report(R.string.could_not_save, ErrorText.of(this, error, R.string.config_needs_attention))
+            }
         }) { folderHasConfig ->
             setSaving(false)
+            if (request != folderRequest || folderPath != folder) return@load
             if (toFolder && folderHasConfig) {
                 Sheet(this).warning()
                     .title(R.string.replace_folder_config_title)
                     .message(R.string.replace_folder_config_message)
-                    .choice(R.string.replace_folder_config_confirm, Sheet.Tone.DANGER) { commitSave(document, folder, toFolder = true) }
+                    .choice(R.string.replace_folder_config_confirm, Sheet.Tone.DANGER) {
+                        if (request == folderRequest) commitSave(document, folder, toFolder = true)
+                    }
                     .choice(R.string.cancel) {}
                     .show()
             } else {
