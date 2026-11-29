@@ -142,7 +142,8 @@ class SaveLocationStore(context: Context) {
         fun moveSaves(source: File, destination: File, onFile: (Int) -> Unit = {}): MigrationResult {
             val from = source.canonicalFile
             val to = destination.canonicalFile
-            if (!from.exists() || from == to) return MigrationResult(0, 0, 0)
+            require(from.isDirectory) { "The original save folder is no longer available." }
+            if (from == to) return MigrationResult(0, 0, 0)
             require(!to.toPath().startsWith(from.toPath())) { "The destination cannot be inside the source" }
 
             var copied = 0
