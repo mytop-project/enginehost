@@ -341,11 +341,7 @@ class ConfigEditorActivity : EnginehostActivity() {
     private fun pickExecFile() {
         val root = folderPath
         if (root == null) {
-            toast(getString(R.string.exec_unavailable))
-            promptText(R.string.pick_exec_title, execFile) {
-                execFile = it.ifBlank { null }
-                refreshEditors()
-            }
+            typeExecFile()
             return
         }
         browseExecFile(root, root)
@@ -353,18 +349,36 @@ class ConfigEditorActivity : EnginehostActivity() {
 
     /** One folder of the game at a time, listed off the main thread: a game on a card lists slowly. */
     private fun browseExecFile(root: File, current: File) {
+        val request = folderRequest
         Async.load(this, work = {
-            val entries = runCatching { current.listFiles() }.getOrNull().orEmpty()
+            val files = current.listFiles() ?: throw java.io.IOException("Could not list the entry file directory")
+            val entries = files
                 .map { BrowsedEntry(it, it.isDirectory) }
                 .sortedWith(compareBy({ !it.directory }, { it.file.name.lowercase() }))
             val atRoot = runCatching { current.canonicalPath == root.canonicalPath }.getOrDefault(true)
             entries to atRoot
-        }) { (entries, atRoot) -> showExecEntries(root, current, entries, atRoot) }
+        }, failed = {
+            if (request == folderRequest) typeExecFile()
+        }) { (entries, atRoot) ->
+            if (request == folderRequest) showExecEntries(root, current, entries, atRoot)
+        }
+    }
+
+    private fun typeExecFile() {
+        val request = folderRequest
+        toast(getString(R.string.exec_unavailable))
+        promptText(R.string.pick_exec_title, execFile) {
+            if (request == folderRequest) {
+                execFile = it.ifBlank { null }
+                refreshEditors()
+            }
+        }
     }
 
     private data class BrowsedEntry(val file: File, val directory: Boolean)
 
     private fun showExecEntries(root: File, current: File, entries: List<BrowsedEntry>, atRoot: Boolean) {
+        val request = folderRequest
         val labels = mutableListOf(getString(R.string.exec_clear))
         val actions = mutableListOf<() -> Unit>({
             execFile = null
@@ -386,7 +400,9 @@ class ConfigEditorActivity : EnginehostActivity() {
                 }
             }
         }
-        showItems(R.string.pick_exec_title, labels, actions)
+        showItems(R.string.pick_exec_title, labels, actions.map { action ->
+            { if (request == folderRequest) action() }
+        })
     }
 
     // --- Options: declared entries suggest, custom entries always work ----
