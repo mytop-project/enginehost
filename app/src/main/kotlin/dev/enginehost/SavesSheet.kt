@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -184,15 +185,26 @@ class SavesSheet(
         }
         val counter = TextView(activity).apply {
             setTextAppearance(R.style.TextAppearance_Enginehost_Body)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             text = initialMessage?.let { activity.getString(it) }
                 ?: activity.resources.getQuantityString(R.plurals.saves_files_done, 0, 0)
         }
-        val progress = Sheet(activity).title(title).content(counter).show()
+        val progress = Sheet(activity).title(title)
+            .message(R.string.saves_operation_continues)
+            .content(counter)
+            .choice(R.string.close) {}
+            .show()
         Async.load(activity, work = {
             try {
                 runCatching {
                     work { files ->
-                        Async.onMain(activity) { counter.text = activity.resources.getQuantityString(R.plurals.saves_files_done, files, files) }
+                        if (files == 1 || files % 25 == 0) {
+                            Async.onMain(activity) {
+                                if (progress.isShowing) {
+                                    counter.text = activity.resources.getQuantityString(R.plurals.saves_files_done, files, files)
+                                }
+                            }
+                        }
                     }
                 }.getOrElse { ErrorText.of(activity, it, failure) }
             } finally {

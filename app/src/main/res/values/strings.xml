@@ -453,6 +453,7 @@
     <string name="saves_none_exported">No save files were copied. Check that the saves and destination folder are available.</string>
     <string name="saves_export_failed">Couldn\'t copy the saves. Check the storage or choose another folder.</string>
     <string name="saves_failed">Couldn\'t copy the saves. Try again.</string>
+    <string name="saves_operation_continues">This operation continues if you close this window.</string>
     <string name="saves_operation_running">A save operation for this game is already running. Try again when it finishes.</string>
     <string name="saves_list_failed">Couldn\'t read the backup folder. Check that storage is available and try again.</string>
     <string name="saves_list_retry">Try again</string>
