@@ -436,7 +436,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     private fun changeRoot(newRoot: File) {
         if (saveMoveInProgress()) return
-        val oldSaves = runCatching { store.saveRoot() }.getOrNull()
+        val oldSaves = store.existingSaveRoot()
         runCatching { store.selectRoot(newRoot) }.onFailure {
             Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
         }.onSuccess {
