@@ -45,27 +45,30 @@ class CapabilityProvider : ContentProvider() {
         return MatrixCursor(requested.toTypedArray()).apply {
             installed.forEach { plugin ->
                 plugin.info.capabilities.forEach { capability ->
-                    val values = mapOf(
-                        BUNDLE_ID to plugin.bundleId,
-                        ENGINE to plugin.info.engineOf(capability),
-                        ENGINE_CONTEXT to capability.engineContext,
-                        PLUGIN_VERSION to plugin.info.pluginVersion.toString(),
-                        RUNTIME_VERSION to capability.runtimeVersion.toString(),
-                        SUPPORTED_VERSIONS to JSONArray(capability.supportedVersions.map(Version::toString)).toString(),
-                        SUPPORTED_SERIES to JSONArray(capability.supportedSeries.map(VersionSeries::toString)).toString(),
-                        SUPPORTED_RANGES to JSONArray().apply {
-                            capability.supportedRanges.forEach { range ->
-                                put(JSONObject().put("min", range.min.toString()).put("max", range.max.toString()))
-                            }
-                        }.toString(),
-                        RUNTIME_REQUIREMENTS to JSONObject().apply {
-                            capability.runtimeComponents.forEach { (name, version) -> put(name, version.toString()) }
-                        }.toString(),
-                        ORIGIN to plugin.origin,
-                        LAUNCH_CANDIDATE to if (plugin in launchCandidates) 1 else 0,
-                        NEEDS_APPROVAL to if (trustStates[plugin] == PluginTrustState.PENDING) 1 else 0,
-                    )
-                    addRow(requested.map(values::get).toTypedArray())
+                    val values = requested.map { column ->
+                        when (column) {
+                            BUNDLE_ID -> plugin.bundleId
+                            ENGINE -> plugin.info.engineOf(capability)
+                            ENGINE_CONTEXT -> capability.engineContext
+                            PLUGIN_VERSION -> plugin.info.pluginVersion.toString()
+                            RUNTIME_VERSION -> capability.runtimeVersion.toString()
+                            SUPPORTED_VERSIONS -> JSONArray(capability.supportedVersions.map(Version::toString)).toString()
+                            SUPPORTED_SERIES -> JSONArray(capability.supportedSeries.map(VersionSeries::toString)).toString()
+                            SUPPORTED_RANGES -> JSONArray().apply {
+                                capability.supportedRanges.forEach { range ->
+                                    put(JSONObject().put("min", range.min.toString()).put("max", range.max.toString()))
+                                }
+                            }.toString()
+                            RUNTIME_REQUIREMENTS -> JSONObject().apply {
+                                capability.runtimeComponents.forEach { (name, version) -> put(name, version.toString()) }
+                            }.toString()
+                            ORIGIN -> plugin.origin
+                            LAUNCH_CANDIDATE -> if (plugin in launchCandidates) 1 else 0
+                            NEEDS_APPROVAL -> if (trustStates[plugin] == PluginTrustState.PENDING) 1 else 0
+                            else -> error("Unknown capability column: $column")
+                        }
+                    }
+                    addRow(values.toTypedArray())
                 }
             }
         }
