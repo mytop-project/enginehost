@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Environment
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.nio.file.Files
 
 /**
@@ -159,17 +158,20 @@ class SaveLocationStore(context: Context) {
                     try {
                         target.parentFile?.mkdirs()
                         if (target.exists()) {
-                            if (sameContents(item, target)) item.delete() else conflicts++
+                            if (!sameContents(item, target)) conflicts++
+                            else if (!item.delete()) failures++
                         } else {
-                            FileInputStream(item).use { input ->
-                                FileOutputStream(target).use { output -> input.copyTo(output) }
-                            }
-                            if (sameContents(item, target)) {
-                                copied++
-                                item.delete()
-                            } else {
-                                target.delete()
-                                failures++
+                            val partial = File.createTempFile(".enginehost-move-", ".part", target.parentFile)
+                            try {
+                                item.inputStream().use { input -> partial.outputStream().use { output -> input.copyTo(output) } }
+                                if (sameContents(item, partial)) {
+                                    Files.move(partial.toPath(), target.toPath())
+                                    if (item.delete()) copied++ else failures++
+                                } else {
+                                    failures++
+                                }
+                            } finally {
+                                partial.delete()
                             }
                         }
                     } catch (_: Exception) {
