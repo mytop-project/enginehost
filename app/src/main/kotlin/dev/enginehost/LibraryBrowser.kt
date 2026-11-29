@@ -338,17 +338,14 @@ class LibraryBrowser(
     private fun pickEngine() {
         val scope = filter.scope
         val root = filter.root
-        background {
-            val counts = runCatching { library.engineCounts(scope, root) }.getOrDefault(emptyList())
-            Async.onMain(activity) {
-                val sheet = Sheet(activity).title(R.string.filter_engine)
-                sheet.choice(activity.getString(R.string.filter_all), current = filter.engine == null) { setEngine(null) }
-                counts.forEach { (engine, count) ->
-                    val key = engine ?: LibraryFilter.NO_ENGINE
-                    sheet.choice(engineName(key) ?: key, "$count", current = filter.engine == key) { setEngine(key) }
-                }
-                sheet.show()
+        readFilterChoices(R.string.filter_engine, ::pickEngine, { library.engineCounts(scope, root) }) { counts ->
+            val sheet = Sheet(activity).title(R.string.filter_engine)
+            sheet.choice(activity.getString(R.string.filter_all), current = filter.engine == null) { setEngine(null) }
+            counts.forEach { (engine, count) ->
+                val key = engine ?: LibraryFilter.NO_ENGINE
+                sheet.choice(engineName(key) ?: key, "$count", current = filter.engine == key) { setEngine(key) }
             }
+            sheet.show()
         }
     }
 
@@ -390,15 +387,30 @@ class LibraryBrowser(
     private fun pickFolder() {
         val scope = filter.scope
         val root = filter.root
+        readFilterChoices(R.string.filter_folder, ::pickFolder, { library.folderCounts(scope, root) }) { folders ->
+            val sheet = Sheet(activity).title(R.string.filter_folder)
+            sheet.choice(activity.getString(R.string.filter_all), current = filter.folder == null) { setFolder(null) }
+            folders.forEach { (path, count) ->
+                sheet.choice(folderName(path), "$count", current = filter.folder == path) { setFolder(path) }
+            }
+            sheet.show()
+        }
+    }
+
+    private fun <T> readFilterChoices(title: Int, retry: () -> Unit, query: () -> T, show: (T) -> Unit) {
+        val scope = filter.scope
+        val root = filter.root
         background {
-            val folders = runCatching { library.folderCounts(scope, root) }.getOrDefault(emptyList())
+            val result = runCatching(query)
             Async.onMain(activity) {
-                val sheet = Sheet(activity).title(R.string.filter_folder)
-                sheet.choice(activity.getString(R.string.filter_all), current = filter.folder == null) { setFolder(null) }
-                folders.forEach { (path, count) ->
-                    sheet.choice(folderName(path), "$count", current = filter.folder == path) { setFolder(path) }
+                if (filter.scope != scope || filter.root != root) return@onMain
+                result.fold(show) { error ->
+                    Sheet(activity).title(title)
+                        .message(ErrorText.of(activity, error, R.string.library_filter_load_failed))
+                        .choice(android.R.string.cancel) {}
+                        .choice(R.string.library_filter_retry, pick = retry)
+                        .show()
                 }
-                sheet.show()
             }
         }
     }

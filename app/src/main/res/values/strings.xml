@@ -148,6 +148,8 @@
     <string name="library_summary_all">%1$d games</string>
     <string name="library_load_failed">Couldn\'t load games. Reopen the library to try again.</string>
     <string name="library_refresh_failed">Couldn\'t refresh the library. Showing the previous results.</string>
+    <string name="library_filter_load_failed">Couldn\'t load the filter choices.</string>
+    <string name="library_filter_retry">Try again</string>
     <string name="unconfirmed">unconfirmed</string>
     <string name="row_played">Played %1$s</string>
     <string name="row_never_played">Not played yet</string>
