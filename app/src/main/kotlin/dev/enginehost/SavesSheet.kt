@@ -28,6 +28,11 @@ class SavesSheet(
     private val operationKey = game.toPath().toAbsolutePath().normalize()
 
     fun show() {
+        val pending = pendingResults.remove(operationKey)
+        if (pending != null) {
+            Sheet(activity).title(pending.title).message(pending.message).choice(R.string.ok) { show() }.show()
+            return
+        }
         val sheet = Sheet(activity).title(R.string.section_saves).message(where())
         val backups = saves.backups
         if (backups == null || (saves.sources.isEmpty() && saves.restoreSources.isEmpty())) {
@@ -194,32 +199,37 @@ class SavesSheet(
             .content(counter)
             .choice(R.string.close) {}
             .show()
-        Async.load(activity, work = {
-            try {
-                runCatching {
-                    work { files ->
-                        if (files == 1 || files % 25 == 0) {
-                            Async.onMain(activity) {
-                                if (progress.isShowing) {
-                                    counter.text = activity.resources.getQuantityString(R.plurals.saves_files_done, files, files)
-                                }
+        Async.load(activity.applicationContext, work = {
+            runCatching {
+                work { files ->
+                    if (files == 1 || files % 25 == 0) {
+                        Async.onMain(activity) {
+                            if (progress.isShowing) {
+                                counter.text = activity.resources.getQuantityString(R.plurals.saves_files_done, files, files)
                             }
                         }
                     }
-                }.getOrElse { ErrorText.of(activity, it, failure) }
-            } finally {
-                activeOperations.remove(operationKey)
-            }
+                }
+            }.getOrElse { ErrorText.of(activity, it, failure) }
         }) { outcome ->
-            progress.dismiss()
-            Sheet(activity).title(title).message(outcome).choice(R.string.ok) {}.show()
+            activeOperations.remove(operationKey)
+            if (Async.alive(activity)) {
+                progress.dismiss()
+                Sheet(activity).title(title).message(outcome).choice(R.string.ok) {}.show()
+            } else {
+                pendingResults[operationKey] = OperationResult(title, outcome)
+            }
         }
     }
 
     private fun skippedNote(skipped: Int): String =
         if (skipped == 0) "" else "\n" + activity.resources.getQuantityString(R.plurals.saves_skipped, skipped, skipped)
 
+    private data class OperationResult(val title: Int, val message: String)
+
     private companion object {
+        // Results waiting for the next visit to a game. Accessed only on the main thread.
+        val pendingResults = mutableMapOf<java.nio.file.Path, OperationResult>()
         val activeOperations = ConcurrentHashMap.newKeySet<java.nio.file.Path>()
     }
 }
