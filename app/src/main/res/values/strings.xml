@@ -426,6 +426,8 @@
     <string name="saves_restore_confirm">Restore</string>
     <string name="saves_copied">Copied to %1$s</string>
     <string name="saves_failed">Couldn\'t copy the saves. Try again.</string>
+    <string name="saves_list_failed">Couldn\'t read the backup folder. Check that storage is available and try again.</string>
+    <string name="saves_list_retry">Try again</string>
     <plurals name="saves_backed_up">
         <item quantity="one">Backed up %d file.</item>
         <item quantity="other">Backed up %d files.</item>

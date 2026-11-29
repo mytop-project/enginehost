@@ -61,8 +61,10 @@ object SaveBackups {
     }
 
     /** The backups in [backups], newest first. Sizes are measured, so not for the main thread. */
-    fun list(backups: File): List<Backup> =
-        (backups.listFiles() ?: emptyArray())
+    fun list(backups: File): List<Backup> {
+        if (Files.notExists(backups.toPath())) return emptyList()
+        val folders = backups.listFiles() ?: throw java.io.IOException("Cannot list the save backup folder")
+        return folders
             .filter { it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
             .mapNotNull { folder ->
                 val takenAt = runCatching {
@@ -71,6 +73,7 @@ object SaveBackups {
                 Backup(folder, takenAt, sizeOf(folder.toPath()))
             }
             .sortedByDescending { it.takenAt }
+    }
 
     /**
      * Puts [backup] back: [sources] are backed up into [backups] first, then the backup's
