@@ -235,6 +235,12 @@ object SaveBackups {
                     return FileVisitResult.CONTINUE
                 }
                 val target = to.toPath().resolve(root.relativize(file).toString())
+                if (overwrite && Files.exists(target, LinkOption.NOFOLLOW_LINKS) &&
+                    !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                ) {
+                    skipped++
+                    return FileVisitResult.CONTINUE
+                }
                 try {
                     // Publish only complete files, including in a partial backup or export.
                     val staged = Files.createTempFile(target.parent, ".save-copy-", ".tmp")
