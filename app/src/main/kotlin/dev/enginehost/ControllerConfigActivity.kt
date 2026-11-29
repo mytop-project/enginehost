@@ -361,12 +361,17 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
             if (!event.isControllerInput()) return@let
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount != 0) return true
                     pending += event.keyCode
                     hotkeyHeld += event.keyCode
                     render()
                 }
                 KeyEvent.ACTION_UP -> {
-                    hotkeyHeld -= event.keyCode
+                    if (!hotkeyHeld.remove(event.keyCode)) return true
+                    if (event.isCanceled) {
+                        cancelCapture()
+                        return true
+                    }
                     if (hotkeyHeld.isEmpty()) {
                         if (pending.isNotEmpty()) hotkeys.setCombo(pending.toSet())
                         hotkeyCapture = null
