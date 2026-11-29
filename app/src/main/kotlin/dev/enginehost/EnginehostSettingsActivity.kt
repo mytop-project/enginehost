@@ -1,5 +1,7 @@
 package dev.enginehost
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -508,7 +510,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             )
             val moved = result.getOrNull()
             if (moved == null || moved.conflicts > 0 || moved.failures > 0) {
-                pendingMoveError = message + "\n\n" + getString(R.string.migration_remaining, source.absolutePath)
+                pendingMoveError = MoveError(message, source.absolutePath)
                 visibleSettings?.showPendingMoveError()
             } else {
                 Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
@@ -516,17 +518,27 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         }
     }
 
+    private data class MoveError(val message: String, val sourcePath: String)
+
     private var moveErrorSheet: android.app.Dialog? = null
 
     private fun showPendingMoveError() {
         if (!Async.alive(this) || moveErrorSheet?.isShowing == true) return
-        val message = pendingMoveError ?: return
+        val error = pendingMoveError ?: return
         val acknowledge: () -> Unit = {
-            if (pendingMoveError == message) pendingMoveError = null
+            if (pendingMoveError === error) pendingMoveError = null
         }
         moveErrorSheet = Sheet(this).title(R.string.save_move_result_title)
-            .message(message)
+            .message(error.message + "\n\n" + getString(R.string.migration_remaining, error.sourcePath))
             .choice(R.string.ok, pick = acknowledge)
+            .choice(R.string.copy_save_folder_path) {
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(ClipData.newPlainText(getString(R.string.settings_save_folder), error.sourcePath))
+                if (clipboard != null && android.os.Build.VERSION.SDK_INT < 33) {
+                    Toast.makeText(this, R.string.save_folder_path_copied, Toast.LENGTH_SHORT).show()
+                }
+                acknowledge()
+            }
             .onCancel(acknowledge)
             .show()
     }
@@ -810,6 +822,6 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
         // Main-thread state. The activity reference is held only while Settings is resumed.
         private var visibleSettings: EnginehostSettingsActivity? = null
-        private var pendingMoveError: String? = null
+        private var pendingMoveError: MoveError? = null
     }
 }
