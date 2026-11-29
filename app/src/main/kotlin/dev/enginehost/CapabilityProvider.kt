@@ -38,14 +38,16 @@ class CapabilityProvider : ContentProvider() {
             }
         } else emptyMap()
         val launchCandidates = if (LAUNCH_CANDIDATE in requested) {
-            PluginResolver.currentBuilds(installed.filter { it in trustStates }, null) { trustStates.getValue(it) }.toSet()
+            PluginResolver.currentBuilds(installed.filter { it in trustStates }, null) { trustStates.getValue(it) }
+                .filter { it.apiVersion == dev.enginehost.api.EnginePluginContract.API_VERSION }
+                .toSet()
         } else emptySet()
         return MatrixCursor(requested.toTypedArray()).apply {
             installed.forEach { plugin ->
                 plugin.info.capabilities.forEach { capability ->
                     val values = mapOf(
                         BUNDLE_ID to plugin.bundleId,
-                        ENGINE to plugin.info.engine,
+                        ENGINE to plugin.info.engineOf(capability),
                         ENGINE_CONTEXT to capability.engineContext,
                         PLUGIN_VERSION to plugin.info.pluginVersion.toString(),
                         RUNTIME_VERSION to capability.runtimeVersion.toString(),

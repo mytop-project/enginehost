@@ -38,7 +38,7 @@ engine bundle. Clients can use two optional integer columns in a runtime picker.
 
 | Column | Meaning |
 | --- | --- |
-| `launchCandidate` | `1` if the build survives Enginehost's default build selection. Denied builds and superseded builds have `0`. |
+| `launchCandidate` | `1` if the build survives Enginehost's default build selection and supports the current plugin API. Denied, superseded, and incompatible builds have `0`. |
 | `needsApproval` | `1` if the installed build is still pending approval. |
 
 Read these columns by name when present. Older providers omit them. If
