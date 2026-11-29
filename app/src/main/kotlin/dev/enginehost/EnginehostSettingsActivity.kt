@@ -442,29 +442,35 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     private fun changeRoot(newRoot: File) {
         if (saveMoveInProgress()) return
-        val oldSaves = store.existingSaveRoot()?.takeUnless { it.list()?.isEmpty() == true }
+        val oldRoot = store.root()
+        val sources = saveTrees(oldRoot).filter { it.isDirectory && it.list()?.isEmpty() != true }
         runCatching { store.selectRoot(newRoot) }.onFailure {
             Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
         }.onSuccess {
             movePrompt?.dismiss()
             movePrompt = null
             refresh()
-            if (oldSaves == null) return@onSuccess
-            val move = runCatching {
-                val source = oldSaves.canonicalFile
-                val destination = store.saveRoot().canonicalFile
-                (source to destination).takeIf { source.isDirectory && source != destination }
+            if (sources.isEmpty()) return@onSuccess
+            val moves = runCatching {
+                val destinations = saveTrees(store.root()).associateBy { it.name }
+                sources.mapNotNull { folder ->
+                    val source = folder.canonicalFile
+                    val destination = destinations.getValue(folder.name).canonicalFile
+                    SaveMove(source, destination, folder.name).takeIf { source.isDirectory && source != destination }
+                }
             }.getOrElse {
                 Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
-                null
+                return@onSuccess
             }
-            if (move != null) {
-                val (source, destination) = move
+            if (moves.isNotEmpty()) {
+                val paths = moves.joinToString("\n\n") { (source, destination) ->
+                    getString(R.string.move_save_paths, source.absolutePath, destination.absolutePath)
+                }
                 var prompt: android.app.Dialog? = null
                 prompt = Sheet(this)
                     .title(R.string.move_saves_title)
-                    .message(getString(R.string.move_saves_message, source.absolutePath, destination.absolutePath))
-                    .choice(R.string.migrate) { migrate(source, destination) }
+                    .message(getString(R.string.move_saves_message, paths))
+                    .choice(R.string.migrate) { migrate(oldRoot, moves) }
                     .choice(R.string.leave_saves_in_place) {}
                     .onDismiss { if (movePrompt === prompt) movePrompt = null }
                     .show()
@@ -473,50 +479,85 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         }
     }
 
+    private data class SaveMove(val source: File, val destination: File, val folderName: String)
+
+    private fun saveTrees(root: File) = listOf(File(root, "saves"), SaveLocationStore.syncedRootIn(root))
+
     /**
-     * Moves the saves from [source] to the new root on a worker: it copies
+     * Moves the confirmed save folders to the new root on a worker: it copies
      * and verifies the whole tree, which on the main thread froze the
      * screen for as long as that took (review, 2026-10-16). A sheet counts
      * the files; closing it leaves the move running, and its result comes
      * as a message either way.
      */
-    private fun migrate(source: File, destination: File) {
+    private fun migrate(oldRoot: File, moves: List<SaveMove>) {
         if (!migrating.compareAndSet(false, true)) return
         moveProgressCount = 0
         refreshSaveFolderValue()
         showMoveProgress()
         Async.load(applicationContext, work = {
             runCatching {
-                check(store.saveRoot().canonicalFile == destination) { getString(R.string.migration_destination_changed) }
-                check(source.canonicalFile == source) { getString(R.string.migration_source_changed) }
-                val sourcePath = source.toPath()
+                val currentDestinations = saveTrees(store.root()).associate { it.name to it.canonicalFile }
+                check(moves.all { it.destination == currentDestinations[it.folderName] }) {
+                    getString(R.string.migration_destination_changed)
+                }
+                val sourcePaths = moves.map { (source, _) ->
+                    check(source.canonicalFile == source) { getString(R.string.migration_source_changed) }
+                    source.toPath()
+                }
+                val destinationPaths = moves.map { (_, destination) -> destination.toPath() }
+                for (paths in listOf(sourcePaths, destinationPaths)) {
+                    check(paths.indices.none { i ->
+                        paths.take(i).any { other -> paths[i].startsWith(other) || other.startsWith(paths[i]) }
+                    }) { getString(R.string.migration_folder_overlap) }
+                }
+                check(destinationPaths.none { to -> sourcePaths.any { from -> to.startsWith(from) || from.startsWith(to) } }) {
+                    getString(R.string.migration_folder_overlap)
+                }
                 val overlapsEngineFolder = store.overrides().values.any { root ->
-                    listOf(File(root, "saves"), SaveLocationStore.syncedRootIn(root)).any { folder ->
+                    saveTrees(root).any { folder ->
                         val enginePath = folder.canonicalFile.toPath()
-                        enginePath.startsWith(sourcePath) || sourcePath.startsWith(enginePath)
+                        sourcePaths.any { enginePath.startsWith(it) || it.startsWith(enginePath) }
                     }
                 }
                 check(!overlapsEngineFolder) { getString(R.string.migration_engine_folder_overlap) }
-                store.migrate(source, destination) { done ->
-                    if (done == 1 || (done > 0 && done % PROGRESS_EVERY == 0)) {
-                        Async.onMain(applicationContext) {
-                            moveProgressCount = done
-                            visibleSettings?.updateMoveProgress()
+                var checked = 0
+                moves.map { (source, destination) ->
+                    val result = runCatching {
+                        store.migrate(source, destination) {
+                            val done = checked++
+                            if (done == 1 || (done > 0 && done % PROGRESS_EVERY == 0)) {
+                                Async.onMain(applicationContext) {
+                                    moveProgressCount = done
+                                    visibleSettings?.updateMoveProgress()
+                                }
+                            }
                         }
                     }
+                    source to result
                 }
             }
         }) { result ->
             migrating.set(false)
             visibleSettings?.dismissMoveProgress()
             visibleSettings?.refreshSaveFolderValue()
-            val message = result.fold(
-                { getString(R.string.migration_result, it.copied, it.alreadyPresent, it.conflicts, it.failures) },
-                { getString(R.string.migration_failed, ErrorText.of(this, it, R.string.folder_unusable_choice)) },
-            )
-            val moved = result.getOrNull()
-            if (moved == null || moved.conflicts > 0 || moved.failures > 0) {
-                pendingMoveError = MoveError(message, source.absolutePath)
+            val reports = result.getOrNull()
+            val message = if (reports == null) {
+                getString(R.string.migration_failed, ErrorText.of(this, result.exceptionOrNull()!!, R.string.folder_unusable_choice))
+            } else {
+                reports.joinToString("\n\n") { (source, outcome) ->
+                    val summary = outcome.fold(
+                        { getString(R.string.migration_result, it.copied, it.alreadyPresent, it.conflicts, it.failures) },
+                        { getString(R.string.migration_failed, ErrorText.of(this, it, R.string.folder_unusable_choice)) },
+                    )
+                    if (reports.size == 1) summary else "$source\n$summary"
+                }
+            }
+            if (reports == null || reports.any { (_, outcome) ->
+                    outcome.getOrNull()?.let { it.conflicts > 0 || it.failures > 0 } ?: true
+                }
+            ) {
+                pendingMoveError = MoveError(message, moves.singleOrNull()?.source?.absolutePath ?: oldRoot.absolutePath)
                 visibleSettings?.showPendingMoveError()
             } else {
                 Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()

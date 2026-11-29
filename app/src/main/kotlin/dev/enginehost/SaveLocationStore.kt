@@ -26,9 +26,6 @@ class SaveLocationStore(context: Context) {
     /** The shared save folder, created and checked writable. */
     fun saveRoot(): File = saveRootFor(root())
 
-    /** Existing shared save folder, without creating it or requiring write access. */
-    fun existingSaveRoot(): File? = File(root(), "saves").takeIf { it.isDirectory }
-
     /** An engine family's own root, when one was chosen. */
     fun overrideFor(engine: String): File? = preferences.getString(KEY_ENGINE_PREFIX + engine, null)?.let(::File)
 

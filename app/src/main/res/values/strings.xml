@@ -520,7 +520,8 @@
     <string name="use_android_default">Android default</string>
     <string name="android_default">Android default</string>
     <string name="move_saves_title">Move existing saves?</string>
-    <string name="move_saves_message">The new shared save folder is already active. Choose Move to copy saves from the folder below and remove each original after its copy is verified. The separate synced-saves folder used for Droidtop launches stays at the old location. Choose Leave saves in place to keep the existing files where they are.\n\nFrom %1$s\n\nTo %2$s</string>
+    <string name="move_saves_message">The new shared save folder is already active. Choose Move to copy the saves listed below and remove each original after its copy is verified. Choose Leave saves in place to keep the existing files where they are.\n\n%1$s</string>
+    <string name="move_save_paths">From %1$s\nTo %2$s</string>
     <string name="migrate">Move</string>
     <string name="leave_saves_in_place">Leave saves in place</string>
     <string name="moving_saves_title">Moving saves</string>
@@ -531,6 +532,7 @@
     <string name="not_now">Not now</string>
     <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>
     <string name="migration_source_changed">The original save folder changed since the move was offered. Check its location before moving the files.</string>
+    <string name="migration_folder_overlap">The save folders overlap. Choose a save root with separate folders.</string>
     <string name="migration_engine_folder_overlap">An engine still uses the original folder or an overlapping folder. Review per-engine save folders before moving these files.</string>
     <string name="migration_failed">Couldn\'t move the saves: %1$s</string>
     <string name="migration_result">Moved %1$d. Found %2$d already at the destination. Left %3$d in place due to conflicts. Failed to move %4$d.</string>
