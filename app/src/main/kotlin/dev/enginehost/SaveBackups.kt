@@ -12,6 +12,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * One game's save backups (mytop-project/tracker#238): a dated copy of its save folders,
@@ -42,10 +43,14 @@ object SaveBackups {
 
     private const val BACKUPS = "save-backups"
     private const val STAMP = "yyyy-MM-dd'T'HH-mm-ss"
-    private const val STAMP_WIDTH = 19
     private const val STAGING_PREFIX = ".save-backup-"
     private const val PARTIAL_SUFFIX = "-partial"
-    private val backupName = Regex("""(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})(?:-\d+)?(?:-partial)?""")
+    private val backupName = Regex("""(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})(Z?)(?:-(\d+))?(?:-partial)?""")
+
+    private fun utcTimestamp() = SimpleDateFormat(STAMP, Locale.ROOT).apply {
+        isLenient = false
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
 
     /**
      * [gameFolder]'s backups under [root] (the save location's root, beside its `saves`):
@@ -66,7 +71,7 @@ object SaveBackups {
         requireComplete: Boolean,
         onFile: (Int) -> Unit,
     ): Pair<File, Copied>? {
-        val base = SimpleDateFormat(STAMP, Locale.ROOT).format(Date(now))
+        val base = utcTimestamp().format(Date(now)) + "Z"
         requireOutsideSources(backups, sources)
         if (Files.isSymbolicLink(backups.toPath())) throw IOException("The save backup folder was redirected")
         Files.createDirectories(backups.toPath())
@@ -106,11 +111,14 @@ object SaveBackups {
         if (Files.notExists(backups.toPath(), LinkOption.NOFOLLOW_LINKS)) return emptyList()
         if (!Files.isDirectory(backups.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("The save backup folder is unavailable")
         val folders = backups.listFiles() ?: throw IOException("Cannot list the save backup folder")
-        val timestamp = SimpleDateFormat(STAMP, Locale.ROOT).apply { isLenient = false }
+        val localTimestamp = SimpleDateFormat(STAMP, Locale.ROOT).apply { isLenient = false }
+        val utcTimestamp = utcTimestamp()
         return folders
             .filter { !it.name.startsWith(STAGING_PREFIX) && it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
             .mapNotNull { folder ->
-                val stamp = backupName.matchEntire(folder.name)?.groupValues?.get(1) ?: return@mapNotNull null
+                val name = backupName.matchEntire(folder.name) ?: return@mapNotNull null
+                val stamp = name.groupValues[1]
+                val timestamp = if (name.groupValues[2] == "Z") utcTimestamp else localTimestamp
                 val takenAt = runCatching { timestamp.parse(stamp)?.time }.getOrNull() ?: return@mapNotNull null
                 val bytes = try {
                     sizeOf(folder.toPath()) ?: return@mapNotNull null
@@ -120,7 +128,7 @@ object SaveBackups {
                 Backup(folder, takenAt, bytes)
             }
             .sortedWith(compareByDescending<Backup> { it.takenAt }.thenByDescending {
-                it.folder.name.removeSuffix(PARTIAL_SUFFIX).drop(STAMP_WIDTH).removePrefix("-").toIntOrNull() ?: 1
+                backupName.matchEntire(it.folder.name)?.groupValues?.get(3)?.toIntOrNull() ?: 1
             }.thenBy { it.folder.name })
     }
 
