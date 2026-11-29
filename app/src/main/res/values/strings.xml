@@ -457,6 +457,7 @@
     <string name="saves_operation_running">A save operation for this game is already running. Try again when it finishes.</string>
     <string name="saves_list_failed">Couldn\'t read the backup folder. Check that storage is available and try again.</string>
     <string name="saves_list_retry">Try again</string>
+    <string name="saves_choose_another_backup">Choose another backup</string>
     <plurals name="saves_backed_up">
         <item quantity="one">Backed up %d file.</item>
         <item quantity="other">Backed up %d files.</item>

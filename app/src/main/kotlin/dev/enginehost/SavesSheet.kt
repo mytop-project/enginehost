@@ -146,6 +146,7 @@ class SavesSheet(
                     result + skippedNote(copied.skipped) + safetyNote
                 }
             }
+            .choice(R.string.saves_choose_another_backup) { chooseBackup(backups) }
             .choice(android.R.string.cancel) {}
             .show()
     }
