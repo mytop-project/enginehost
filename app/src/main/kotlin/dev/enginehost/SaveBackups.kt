@@ -182,7 +182,7 @@ object SaveBackups {
         try {
             var files = 0
             var skipped = 0
-            for ((source, sub) in named(sources)) {
+            for ((source, sub) in named(sources, ignoreCase = true)) {
                 val copied = copyTree(source, File(staging, sub)) { onFile(files + it) }
                 files += copied.files
                 skipped += copied.skipped
@@ -211,12 +211,15 @@ object SaveBackups {
     }
 
     /** Each source with the subfolder name it is kept under: its own name, made unique. */
-    private fun named(sources: List<File>): List<Pair<File, String>> {
+    private fun named(sources: List<File>, ignoreCase: Boolean = false): List<Pair<File, String>> {
         val used = mutableSetOf<String>()
         return sources.map { source ->
-            var name = source.name.ifBlank { "saves" }
+            val base = source.name.ifBlank { "saves" }
+            var name = base
             var n = 2
-            while (!used.add(name)) name = "${source.name}-${n++}"
+            while (!used.add(if (ignoreCase) name.lowercase(Locale.ROOT) else name)) {
+                name = "${if (ignoreCase) base else source.name}-${n++}"
+            }
             source to name
         }
     }
