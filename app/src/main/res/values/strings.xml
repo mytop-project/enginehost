@@ -443,6 +443,7 @@
     <string name="saves_restore_title">Restore this backup?</string>
     <string name="saves_restore_message">Enginehost backs up your current saves first, then replaces files that match this backup. Other saves stay in place.</string>
     <string name="saves_partial_size">Partial backup · %1$s</string>
+    <string name="saves_backup_same_time">%1$s · Copy %2$d of %3$d</string>
     <string name="saves_backup_size_unavailable">Size unavailable</string>
     <string name="saves_restore_partial_message">Some files were skipped when this backup was made. Enginehost backs up your current saves first, then replaces matching files. Other saves stay in place.</string>
     <string name="saves_restore_confirm">Restore</string>

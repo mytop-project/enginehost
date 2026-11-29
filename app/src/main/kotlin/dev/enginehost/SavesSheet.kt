@@ -109,11 +109,17 @@ class SavesSheet(
             }
             val datedBackups = list.map { it to backupDate(it) }
             val dateCounts = datedBackups.groupingBy { (_, date) -> date }.eachCount()
+            val datePositions = mutableMapOf<String, Int>()
             Sheet(activity).title(R.string.saves_restore).apply {
                 datedBackups.forEach { (backup, date) ->
                     val size = backup.bytes?.let { Formatter.formatShortFileSize(activity, it) }
                         ?: activity.getString(R.string.saves_backup_size_unavailable)
-                    val title = if ((dateCounts[date] ?: 0) > 1) "$date\n${backup.folder.name}" else date
+                    val total = dateCounts.getValue(date)
+                    val title = if (total > 1) {
+                        val position = (datePositions[date] ?: 0) + 1
+                        datePositions[date] = position
+                        activity.getString(R.string.saves_backup_same_time, date, position, total)
+                    } else date
                     choice(
                         title,
                         if (backup.partial) activity.getString(R.string.saves_partial_size, size) else size,
