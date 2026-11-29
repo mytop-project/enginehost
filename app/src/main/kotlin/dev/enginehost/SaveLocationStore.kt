@@ -149,12 +149,17 @@ class SaveLocationStore(context: Context) {
             var conflicts = 0
             var failures = 0
             val directories = mutableListOf<File>()
+            val unreadable = mutableSetOf<File>()
             from.walkBottomUp().onEnter { directory ->
                 if (Files.isSymbolicLink(directory.toPath())) {
                     failures++
                     false
                 } else true
+            }.onFail { directory, _ ->
+                unreadable += directory
+                failures++
             }.forEach { item ->
+                if (item in unreadable) return@forEach
                 if (Files.isSymbolicLink(item.toPath())) {
                     failures++
                     return@forEach
@@ -166,8 +171,8 @@ class SaveLocationStore(context: Context) {
                     return@forEach
                 }
                 if (item.isDirectory) {
-                    directories += item
-                    if (!target.exists() && !target.mkdirs()) failures++
+                    if (target.isDirectory || target.mkdirs()) directories += item
+                    else failures++
                 } else {
                     onFile(copied + conflicts + failures)
                     try {
