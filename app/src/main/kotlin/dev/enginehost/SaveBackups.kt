@@ -114,9 +114,10 @@ object SaveBackups {
         val localTimestamp = SimpleDateFormat(STAMP, Locale.ROOT).apply { isLenient = false }
         val utcTimestamp = utcTimestamp()
         return folders
-            .filter { !it.name.startsWith(STAGING_PREFIX) && it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
             .mapNotNull { folder ->
                 val name = backupName.matchEntire(folder.name) ?: return@mapNotNull null
+                val path = folder.toPath()
+                if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return@mapNotNull null
                 val stamp = name.groupValues[1]
                 val timestamp = if (name.groupValues[2] == "Z") utcTimestamp else localTimestamp
                 val takenAt = runCatching { timestamp.parse(stamp)?.time }.getOrNull()
@@ -124,7 +125,10 @@ object SaveBackups {
                     ?: runCatching { utcTimestamp.parse(stamp)?.time }.getOrNull()
                     ?: return@mapNotNull null
                 val bytes = try {
-                    sizeOf(folder.toPath()) ?: return@mapNotNull null
+                    sizeOf(path) ?: return@mapNotNull null
+                } catch (_: java.nio.file.NoSuchFileException) {
+                    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@mapNotNull null
+                    null
                 } catch (_: IOException) {
                     null
                 }
