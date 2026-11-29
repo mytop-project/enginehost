@@ -466,7 +466,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 { getString(R.string.migration_failed, ErrorText.of(this, it, R.string.folder_unusable_choice)) },
             )
             val moved = result.getOrNull()
-            if (moved != null && (moved.conflicts > 0 || moved.failures > 0)) {
+            if (moved == null || moved.conflicts > 0 || moved.failures > 0) {
                 Sheet(this).title(R.string.move_saves_title)
                     .message(message + "\n\n" + getString(R.string.migration_remaining, source.absolutePath))
                     .choice(R.string.ok) {}
