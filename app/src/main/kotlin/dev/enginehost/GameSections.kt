@@ -114,15 +114,18 @@ object GameSectionsLoader {
         }
         // Located, not made: a folder that is not there yet simply has nothing in it.
         val saves = store.saveFolderPathFor(config)
+        val synced = SaveLocationStore.syncedFolderIn(store.rootFor(config.engine), folder)
+        val sources = listOf(saves, synced).filter { it.isDirectory }
+            .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
         var latest = 0L
         var bytes = 0L
         var seen = 0
-        for (file in saves.walkTopDown()) {
+        for (file in sources.asSequence().flatMap { it.walkTopDown() }) {
             if (++seen > MEASURE_LIMIT) break
             if (!file.isFile) continue
             latest = maxOf(latest, file.lastModified())
             bytes += file.length()
         }
-        return SavesInfo(false, saves, latest, bytes, listOf(saves).filter { it.isDirectory }, backups)
+        return SavesInfo(false, saves, latest, bytes, sources, backups)
     }
 }
