@@ -460,7 +460,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             migrating = false
             if (sheet.isShowing) sheet.dismiss()
             val message = result.fold(
-                { getString(R.string.migration_result, it.copied, it.conflicts, it.failures) },
+                { getString(R.string.migration_result, it.copied + it.alreadyPresent, it.conflicts, it.failures) },
                 { getString(R.string.migration_failed, ErrorText.of(this, it, R.string.folder_unusable_choice)) },
             )
             val moved = result.getOrNull()

@@ -124,7 +124,7 @@ class SaveLocationStore(context: Context) {
     fun migrate(source: File, destination: File = saveRoot(), onFile: (Int) -> Unit = {}): MigrationResult =
         moveSaves(source, destination, onFile)
 
-    data class MigrationResult(val copied: Int, val conflicts: Int, val failures: Int)
+    data class MigrationResult(val copied: Int, val conflicts: Int, val failures: Int, val alreadyPresent: Int = 0)
 
     companion object {
         private const val KEY_ROOT = "root"
@@ -151,6 +151,7 @@ class SaveLocationStore(context: Context) {
             var copied = 0
             var conflicts = 0
             var failures = 0
+            var alreadyPresent = 0
             var filesProcessed = 0
             val directories = mutableListOf<File>()
             val unreadable = mutableSetOf<File>()
@@ -183,7 +184,7 @@ class SaveLocationStore(context: Context) {
                         target.parentFile?.mkdirs()
                         if (target.exists()) {
                             if (!sameContents(item, target)) conflicts++
-                            else if (!item.delete()) failures++
+                            else if (item.delete()) alreadyPresent++ else failures++
                         } else {
                             val partial = File.createTempFile(".enginehost-move-", ".part", target.parentFile)
                             try {
@@ -210,7 +211,7 @@ class SaveLocationStore(context: Context) {
                 }
             }
             directories.forEach { it.delete() }
-            return MigrationResult(copied, conflicts, failures)
+            return MigrationResult(copied, conflicts, failures, alreadyPresent)
         }
 
         /**
