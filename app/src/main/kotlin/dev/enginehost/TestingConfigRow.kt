@@ -39,7 +39,7 @@ object TestingConfigRow {
                 .choice(R.string.testing_keep) {
                     // Keep stores the setup: not on the main thread.
                     Async.load(activity, work = {
-                        runCatching { store.keep(folder, GameConfigStore.of(activity)) }.fold(
+                        runCatching { store.keep(folder, GameConfigStore.of(activity), pending) }.fold(
                             onSuccess = { cleanup ->
                                 cleanup.fold(
                                     onSuccess = { activity.getString(R.string.testing_kept) },
@@ -54,8 +54,9 @@ object TestingConfigRow {
                     }
                 }
                 .choice(R.string.testing_discard) {
-                    Async.load(activity, work = { store.discard(folder) }, failed = { error ->
+                    Async.load(activity, work = { store.discard(folder, pending) }, failed = { error ->
                         Toast.makeText(activity, ErrorText.of(activity, error, R.string.testing_discard_failed), Toast.LENGTH_LONG).show()
+                        onChanged()
                     }) {
                         Toast.makeText(activity, R.string.testing_discarded, Toast.LENGTH_LONG).show()
                         onChanged()

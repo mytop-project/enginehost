@@ -35,14 +35,16 @@ class TestingConfigStore(private val directory: File) {
         return Pending(config, stored.optLong(SAVED_AT))
     }
 
-    fun set(gameFolder: File, config: JSONObject, now: Long = System.currentTimeMillis()) {
+    fun set(gameFolder: File, config: JSONObject, now: Long = System.currentTimeMillis()) = synchronized(writes) {
         Files.createDirectories(directory.toPath())
         val stored = JSONObject().put(PATH, key(gameFolder)).put(SAVED_AT, now).put(CONFIG, JSONObject(config.toString()))
         replaceConfigText(file(gameFolder).toPath(), stored.toString())
     }
 
-    fun discard(gameFolder: File) {
+    fun discard(gameFolder: File, expected: Pending? = null) = synchronized(writes) {
+        if (expected != null) checkCurrent(get(gameFolder), expected)
         Files.deleteIfExists(file(gameFolder).toPath())
+        Unit
     }
 
     /**
@@ -51,10 +53,20 @@ class TestingConfigStore(private val directory: File) {
      * never written into the game folder, and is then no longer pending. A
      * game folder's own enginehost.json still takes precedence.
      */
-    fun keep(gameFolder: File, configs: GameConfigStore): Result<Unit> {
-        val pending = checkNotNull(get(gameFolder)) { "No testing configuration is pending for this game" }
-        configs.set(gameFolder, pending.config)
-        return runCatching { discard(gameFolder) }
+    fun keep(gameFolder: File, configs: GameConfigStore, expected: Pending? = null): Result<Unit> =
+        synchronized(writes) {
+            val pending = get(gameFolder)
+            checkCurrent(pending, expected)
+            checkNotNull(pending) { "No testing configuration is pending for this game" }
+            configs.set(gameFolder, pending.config)
+            runCatching { discard(gameFolder) }
+        }
+
+    private fun checkCurrent(current: Pending?, expected: Pending?) {
+        if (expected == null) return
+        check(current != null && current.savedAt == expected.savedAt && current.config.toString() == expected.config.toString()) {
+            "The testing configuration changed. Open it again before making a choice."
+        }
     }
 
     private fun key(gameFolder: File): String = runCatching { gameFolder.canonicalPath }.getOrDefault(gameFolder.absolutePath)
@@ -65,6 +77,7 @@ class TestingConfigStore(private val directory: File) {
     }
 
     companion object {
+        private val writes = Any()
         private const val PATH = "path"
         private const val SAVED_AT = "savedAt"
         private const val CONFIG = "config"
