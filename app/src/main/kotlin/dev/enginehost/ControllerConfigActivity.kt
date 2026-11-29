@@ -334,6 +334,11 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
     private fun scopeName(id: String?): String =
         if (id == null) getString(R.string.all_engines) else installedScopes.firstOrNull { it.first == id }?.second ?: id
 
+    override fun onStop() {
+        super.onStop()
+        if (capturing != null || hotkeyCapture != null) cancelCapture()
+    }
+
     private fun cancelCapture() {
         capturing = null
         hotkeyCapture = null
