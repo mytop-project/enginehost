@@ -30,11 +30,15 @@ class CapabilityProvider : ContentProvider() {
         val app = requireNotNull(context)
         val installed = PluginRegistry.discover(app)
         val trustStates = if (LAUNCH_CANDIDATE in requested || NEEDS_APPROVAL in requested) {
-            val trust = PluginTrustStore(app)
-            installed.associateWith(trust::state)
+            val trust = runCatching { PluginTrustStore(app) }.getOrNull()
+            if (trust == null) emptyMap() else buildMap {
+                installed.forEach { plugin ->
+                    runCatching { trust.state(plugin) }.getOrNull()?.let { put(plugin, it) }
+                }
+            }
         } else emptyMap()
         val launchCandidates = if (LAUNCH_CANDIDATE in requested) {
-            PluginResolver.currentBuilds(installed, null) { trustStates.getValue(it) }.toSet()
+            PluginResolver.currentBuilds(installed.filter { it in trustStates }, null) { trustStates.getValue(it) }.toSet()
         } else emptySet()
         return MatrixCursor(requested.toTypedArray()).apply {
             installed.forEach { plugin ->

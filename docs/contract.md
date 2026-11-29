@@ -41,7 +41,9 @@ engine bundle. Clients can use two optional integer columns in a runtime picker.
 | `launchCandidate` | `1` if the build survives Enginehost's default build selection. Denied builds and superseded builds have `0`. |
 | `needsApproval` | `1` if the installed build is still pending approval. |
 
-Read these columns by name when present. Older providers omit them. Both
+Read these columns by name when present. Older providers omit them. If
+Enginehost cannot read a build's approval state, it leaves the build in the
+installed list and withholds launch eligibility. Both
 fields describe an installed build at query time. Enginehost resolves each
 actual launch from the game configuration, including any plugin version
 allowlist and runtime requirements.
