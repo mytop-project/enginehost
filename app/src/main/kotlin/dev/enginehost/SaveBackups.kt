@@ -145,6 +145,7 @@ object SaveBackups {
      */
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Restored {
         if (!backupAvailable(backup, backups)) throw BackupUnavailable()
+        val entries = backup.list()?.takeIf { it.isNotEmpty() } ?: throw BackupUnavailable()
         // Keep the same source names in the safety copy even if a folder is currently absent.
         val safetyFolder = try {
             backUp(sources, backups, now, requireComplete = true, onFile = {})?.first
@@ -154,7 +155,6 @@ object SaveBackups {
         if (!backupAvailable(backup, backups)) throw BackupUnavailable()
         val destinations = named(sources)
         val destinationNames = destinations.map { (_, name) -> name }.toSet()
-        val entries = backup.list() ?: throw BackupUnavailable()
         var files = 0
         // A backup can have folders from a previous save layout. Report those as left out.
         var skipped = entries.count { it !in destinationNames }
