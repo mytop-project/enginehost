@@ -216,7 +216,12 @@ object SaveBackups {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
                 if (attrs.isSymbolicLink) return FileVisitResult.SKIP_SUBTREE
                 return try {
-                    Files.createDirectories(to.toPath().resolve(root.relativize(dir).toString()))
+                    val target = to.toPath().resolve(root.relativize(dir).toString())
+                    if (Files.isSymbolicLink(target)) {
+                        skipped++
+                        return FileVisitResult.SKIP_SUBTREE
+                    }
+                    Files.createDirectories(target)
                     FileVisitResult.CONTINUE
                 } catch (_: IOException) {
                     skipped++
