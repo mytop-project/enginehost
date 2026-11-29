@@ -557,7 +557,7 @@
     <string name="bypass_off">Let the game read the pad itself: Off</string>
     <string name="bypass_hint">%1$s reads the pad itself and gets no map from here. Turn off \"Let the game read the pad itself\" to use these bindings.</string>
     <string name="host_menu_hotkey">Host menu shortcut: %1$s</string>
-    <string name="host_menu_hotkey_prompt">Hold the buttons you want, together, then let go. Pressed so far: %1$s</string>
+    <string name="host_menu_hotkey_prompt">Hold one button or several together on one controller, then release. Recorded: %1$s</string>
     <string name="host_menu_hotkey_nothing">nothing yet</string>
     <string name="host_menu_hotkey_default">Use the default shortcut</string>
     <string name="host_menu_hotkey_hint">Press this during a game to open Enginehost\'s menu. It works in every engine, also when the game reads the pad itself.</string>

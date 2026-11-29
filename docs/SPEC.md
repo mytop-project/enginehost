@@ -680,7 +680,10 @@ a game it is "This game", "This engine: <name>" and "Other maps" (a sheet with A
 the other engines); from Settings it is All engines and each installed engine. Engines that read
 the pad themselves are not offered, since nothing here reaches them; one line names them. While
 a button or the shortcut is being captured, a Cancel button shows and Back cancels the capture
-instead of leaving the screen. The shortcut, profile and "read the pad itself" rows are settings,
+instead of leaving the screen.
+A custom shortcut records one or more physical buttons from a single controller. Its press must start fresh
+during play. Recording is cancelled if the activity stops or the held controller disconnects.
+The shortcut, profile and "read the pad itself" rows are settings,
 so they use the secondary button style; a disabled filled button's label uses the secondary text
 colour, readable on its grey fill.
 
