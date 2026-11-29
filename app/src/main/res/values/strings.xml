@@ -424,6 +424,7 @@
     <string name="saves_restore_title">Restore this backup?</string>
     <string name="saves_restore_message">Your current saves are backed up first. Saves this backup doesn\'t have are kept.</string>
     <string name="saves_restore_confirm">Restore</string>
+    <string name="saves_none_restored">No save files were restored. Check this backup or choose another.</string>
     <string name="saves_copied">Copied to %1$s</string>
     <string name="saves_failed">Couldn\'t copy the saves. Try again.</string>
     <string name="saves_list_failed">Couldn\'t read the backup folder. Check that storage is available and try again.</string>

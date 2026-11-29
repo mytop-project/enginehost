@@ -81,7 +81,12 @@ class SavesSheet(
                 run(R.string.saves_restoring) { count ->
                     val copied = SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)
                     Async.onMain(activity, onChanged)
-                    activity.resources.getQuantityString(R.plurals.saves_restored, copied.files, copied.files) + skippedNote(copied)
+                    val result = if (copied.files == 0) {
+                        activity.getString(R.string.saves_none_restored)
+                    } else {
+                        activity.resources.getQuantityString(R.plurals.saves_restored, copied.files, copied.files)
+                    }
+                    result + skippedNote(copied)
                 }
             }
             .choice(android.R.string.cancel) {}

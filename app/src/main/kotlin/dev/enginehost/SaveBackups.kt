@@ -103,13 +103,15 @@ object SaveBackups {
      * files are copied over them. Files the backup does not hold are left alone.
      */
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Copied {
+        if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("The selected save backup is unavailable")
+        }
         // Keep the same source names in the safety copy even if a folder is currently absent.
         backUp(sources, backups, now, requireComplete = true, onFile = {})
         var files = 0
         var skipped = 0
         for ((source, name) in named(sources)) {
             val from = File(backup, name)
-            if (!from.isDirectory) continue
             val copied = copyTree(from, source, overwrite = true) { onFile(files + it) }
             files += copied.files
             skipped += copied.skipped
@@ -183,6 +185,11 @@ object SaveBackups {
 
             override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
                 skipped++
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (exc != null) skipped++
                 return FileVisitResult.CONTINUE
             }
         })
