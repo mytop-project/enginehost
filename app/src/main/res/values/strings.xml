@@ -523,6 +523,7 @@
     <string name="move_saves_message">Copies saves to the new folder and removes the originals once each copy is verified.</string>
     <string name="migrate">Move</string>
     <string name="not_now">Not now</string>
+    <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>
     <string name="migration_failed">Couldn\'t move the saves: %1$s</string>
     <string name="migration_result">Moved %1$d files; %2$d conflicts kept in place; %3$d failed</string>
     <string name="migration_progress">Moving saves… %1$d files so far. This keeps going if you close this.</string>

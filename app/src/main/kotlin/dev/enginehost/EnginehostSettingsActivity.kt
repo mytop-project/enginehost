@@ -416,17 +416,17 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         }.onSuccess {
             refresh()
             if (oldSaves == null) return@onSuccess
-            val canMigrate = runCatching {
-                oldSaves.isDirectory && oldSaves.canonicalFile != store.saveRoot().canonicalFile
+            val destination = runCatching {
+                store.saveRoot().canonicalFile.takeIf { oldSaves.isDirectory && oldSaves.canonicalFile != it }
             }.getOrElse {
                 Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
-                false
+                null
             }
-            if (canMigrate) {
+            if (destination != null) {
                 Sheet(this)
                     .title(R.string.move_saves_title)
                     .message(R.string.move_saves_message)
-                    .choice(R.string.migrate) { migrate(oldSaves) }
+                    .choice(R.string.migrate) { migrate(oldSaves, destination) }
                     .choice(R.string.not_now) {}
                     .show()
             }
@@ -443,7 +443,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
      * the files; closing it leaves the move running, and its result comes
      * as a message either way.
      */
-    private fun migrate(source: File) {
+    private fun migrate(source: File, destination: File) {
         if (migrating) return
         migrating = true
         val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
@@ -451,7 +451,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         val sheet = Sheet(this).title(R.string.move_saves_title).content(count).show()
         Async.load(this, work = {
             runCatching {
-                store.migrate(source) { done ->
+                check(store.saveRoot().canonicalFile == destination) { getString(R.string.migration_destination_changed) }
+                store.migrate(source, destination) { done ->
                     if (done % PROGRESS_EVERY == 0) Async.onMain(this) { count.text = getString(R.string.migration_progress, done) }
                 }
             }
