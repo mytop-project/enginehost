@@ -505,7 +505,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                     check(source.canonicalFile == source) { getString(R.string.migration_source_changed) }
                     source.toPath()
                 }
-                val destinationPaths = moves.map { (_, destination) -> destination.toPath() }
+                val destinationPaths = currentDestinations.values.map { it.toPath() }
                 for (paths in listOf(sourcePaths, destinationPaths)) {
                     check(paths.indices.none { i ->
                         paths.take(i).any { other -> paths[i].startsWith(other) || other.startsWith(paths[i]) }
