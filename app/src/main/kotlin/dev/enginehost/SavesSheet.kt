@@ -37,8 +37,12 @@ class SavesSheet(
             Toast.makeText(activity, R.string.saves_operation_running, Toast.LENGTH_LONG).show()
             return
         }
-        val sheet = Sheet(activity).title(R.string.section_saves).message(where())
         val backups = saves.backups
+        val location = where()
+        val message = if (backups != null && saves.sources.isEmpty() && saves.restoreSources.isNotEmpty()) {
+            location + "\n\n" + activity.getString(R.string.saves_no_current_folders)
+        } else location
+        val sheet = Sheet(activity).title(R.string.section_saves).message(message)
         if (backups == null || (saves.sources.isEmpty() && saves.restoreSources.isEmpty())) {
             sheet.choice(R.string.ok) {}.show()
             return

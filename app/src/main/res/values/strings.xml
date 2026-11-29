@@ -437,6 +437,7 @@
     <string name="saves_export_result">Save export result</string>
     <string name="saves_no_backups">No backups yet. Back up now makes one.</string>
     <string name="saves_no_backups_or_files">No backups or current save folders were found for this game.</string>
+    <string name="saves_no_current_folders">No current save folders were found. You can still look for a backup to restore.</string>
     <string name="saves_none_to_back_up">There are no save files to back up yet.</string>
     <string name="saves_backup_unreadable">No save files could be copied. Check that the save folders are available and try again.</string>
     <string name="saves_restore_title">Restore this backup?</string>
