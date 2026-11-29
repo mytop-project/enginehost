@@ -378,21 +378,24 @@ class LaunchActivity : EnginehostActivity() {
     }
 
     private fun enterRuntime(plan: GameRunner.Plan.Runtime) {
+        if (RuntimeProcess.alive(this)) {
+            showFailure(getString(R.string.launch_runtime_still_stopping), retry = true)
+            return
+        }
         runtimeCovered = false
         lastCrash = null
         savesIn = plan.savesIn?.absolutePath
         saveRootRefused = plan.saveRootRefused
-        // Only the run that follows a restart request carries its
-        // arguments; a retry or a later launch starts clean.
+        // Consume restart arguments only when Android accepts the start.
         restartArguments?.let { plan.intent.putExtra(RuntimeActivity.EXTRA_RESTART_ARGUMENTS, it) }
-        restartArguments = null
-        restartPending = false
         runCatching { startActivityForResult(plan.intent, REQUEST_RUNTIME) }
             .onFailure {
                 Log.e(TAG, "Failed to enter the Enginehost runtime", it)
                 showFailure(getString(R.string.launch_runtime_failed), retry = true)
                 return
             }
+        restartArguments = null
+        restartPending = false
         runtimeStarted = true
         sessionStartedAt = System.currentTimeMillis()
         HostEvents.record(this, "runtime started")
