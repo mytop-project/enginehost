@@ -406,7 +406,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     }
 
     private fun changeRoot(newRoot: File) {
-        if (migrating) {
+        if (migrating.get()) {
             Toast.makeText(this, R.string.migration_running, Toast.LENGTH_LONG).show()
             return
         }
@@ -433,9 +433,6 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         }
     }
 
-    /** A save move is running; another, or a new save root, waits for it. */
-    private var migrating = false
-
     /**
      * Moves the saves from [source] to the new root on a worker: it copies
      * and verifies the whole tree, which on the main thread froze the
@@ -444,8 +441,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
      * as a message either way.
      */
     private fun migrate(source: File, destination: File) {
-        if (migrating) return
-        migrating = true
+        if (!migrating.compareAndSet(false, true)) return
         val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
         count.text = getString(R.string.migration_progress, 0)
         val sheet = Sheet(this).title(R.string.move_saves_title).content(count).show()
@@ -455,9 +451,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 store.migrate(source, destination) { done ->
                     if (done % PROGRESS_EVERY == 0) Async.onMain(this) { count.text = getString(R.string.migration_progress, done) }
                 }
-            }
+            }.also { migrating.set(false) }
         }) { result ->
-            migrating = false
             if (sheet.isShowing) sheet.dismiss()
             val message = result.fold(
                 { getString(R.string.migration_result, it.copied + it.alreadyPresent, it.conflicts, it.failures) },
@@ -743,5 +738,6 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
         /** How many saved files between two updates of the move's count. */
         private const val PROGRESS_EVERY = 25
+        private val migrating = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 }
