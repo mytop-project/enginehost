@@ -215,6 +215,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     override fun onPause() {
         if (visibleSettings === this) visibleSettings = null
+        moveErrorSheet?.dismiss()
+        moveErrorSheet = null
         super.onPause()
     }
 
@@ -487,13 +489,18 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         }
     }
 
+    private var moveErrorSheet: android.app.Dialog? = null
+
     private fun showPendingMoveError() {
-        if (!Async.alive(this)) return
+        if (!Async.alive(this) || moveErrorSheet?.isShowing == true) return
         val message = pendingMoveError ?: return
-        pendingMoveError = null
-        Sheet(this).title(R.string.move_saves_title)
+        val acknowledge: () -> Unit = {
+            if (pendingMoveError == message) pendingMoveError = null
+        }
+        moveErrorSheet = Sheet(this).title(R.string.move_saves_title)
             .message(message)
-            .choice(R.string.ok) {}
+            .choice(R.string.ok, pick = acknowledge)
+            .onCancel(acknowledge)
             .show()
     }
 
