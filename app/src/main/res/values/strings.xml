@@ -673,6 +673,7 @@
     <string name="save_to_folder">Also save to the game folder</string>
     <string name="saved_in_enginehost">Saved in Enginehost</string>
     <string name="saved_in_enginehost_and_folder">Saved in Enginehost and in the game folder</string>
+    <string name="folder_config_write_failed">Couldn\'t write the setup to the game folder. Check that the folder is writable and try again.</string>
     <string name="config_source_folder">This game\'s folder has its own enginehost.json, and it is what the game runs on. A setup saved here is kept in Enginehost and applies only once you also save it to the game folder.</string>
     <string name="config_source_enginehost">This setup is kept in Enginehost. Nothing is written into the game folder unless you turn on \u201cAlso save to the game folder\u201d.</string>
     <string name="folder_config_still_applies">Saved in Enginehost. The game folder\'s enginehost.json still applies to this game. To run on this setup, save it to the game folder too.</string>

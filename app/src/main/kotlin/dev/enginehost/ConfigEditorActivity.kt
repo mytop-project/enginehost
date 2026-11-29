@@ -823,20 +823,28 @@ class ConfigEditorActivity : EnginehostActivity() {
     private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean) {
         Async.load(this, work = {
             GameConfigStore.of(this).set(folder, document)
-            if (toFolder) FolderConfigFile.write(folder, document)
+            val folderError = if (toFolder) runCatching { FolderConfigFile.write(folder, document) }.exceptionOrNull() else null
             // Saved is the working config now; a pending test is settled by it.
-            val cleanup = runCatching { TestingConfigStore.of(this).discard(folder) }
-            (!toFolder && File(folder, CONFIG_FILE_NAME).isFile) to cleanup
+            val cleanupError = if (folderError == null) {
+                runCatching { TestingConfigStore.of(this).discard(folder) }.exceptionOrNull()
+            } else null
+            Triple(File(folder, CONFIG_FILE_NAME).isFile, folderError, cleanupError)
         }, failed = { error ->
             report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
-        }) { (folderStillApplies, cleanup) ->
+        }) { (folderHasConfig, folderError, cleanupError) ->
             loadedDocument = document
             showTestingRow()
-            showConfigSource(folderHasConfig = toFolder || folderStillApplies)
+            showConfigSource(folderHasConfig = folderHasConfig)
+            val folderStillApplies = !toFolder && folderHasConfig
+            if (folderError != null) {
+                val message = ErrorText.of(this, folderError, R.string.folder_config_write_failed)
+                val precedence = if (folderHasConfig) "\n\n" + getString(R.string.folder_config_still_applies) else ""
+                report(R.string.saved_in_enginehost, message + precedence)
+                return@load
+            }
             if (folderStillApplies) {
                 report(R.string.saved_in_enginehost, getString(R.string.folder_config_still_applies))
             }
-            val cleanupError = cleanup.exceptionOrNull()
             if (cleanupError != null) {
                 toast(ErrorText.of(this, cleanupError, R.string.testing_saved_draft_remains))
             } else if (!folderStillApplies) {
