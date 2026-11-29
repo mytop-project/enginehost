@@ -5,6 +5,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
+import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -60,11 +61,27 @@ import java.util.WeakHashMap
  * or its own `InputQueue`, which takes events from the looper rather than
  * from the view hierarchy. No installed plugin is built that way.
  */
-class RuntimeInputTap(private val activity: Activity) {
+class RuntimeInputTap(private val activity: Activity) : InputManager.InputDeviceListener {
     private val customCombo = HostMenuHotkeyStore(activity).customCombo()
     private val combos = mutableMapOf<Int, HostMenuCombo>()
     private val profiles = ControllerProfileStore(activity)
     private val cache = mutableMapOf<Int, ControllerProfile>()
+
+    override fun onInputDeviceAdded(deviceId: Int) = forgetDevice(deviceId)
+    override fun onInputDeviceRemoved(deviceId: Int) = forgetDevice(deviceId)
+    override fun onInputDeviceChanged(deviceId: Int) {
+        cache.remove(deviceId)
+    }
+
+    private fun forgetDevice(deviceId: Int) {
+        cache.remove(deviceId)
+        combos.remove(deviceId)
+    }
+
+    internal fun clearDevices() {
+        cache.clear()
+        combos.clear()
+    }
 
     private val bindings = ControllerBindingStore(activity, HostMenu.scopeOf(activity), HostMenu.gameOf(activity))
 
@@ -148,7 +165,7 @@ class RuntimeInputTap(private val activity: Activity) {
  */
 private class HostWindowCallback(
     private val delegate: Window.Callback,
-    private val tap: RuntimeInputTap,
+    val tap: RuntimeInputTap,
 ) : Window.Callback {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -455,6 +472,7 @@ internal class RuntimeLoadingNotice(private val activity: Activity) {
  */
 object RuntimeInputInstaller : Application.ActivityLifecycleCallbacks {
     private val noticed = WeakHashMap<Activity, Boolean>()
+    private val listening = mutableMapOf<Activity, RuntimeInputTap>()
 
     private fun isGame(activity: Activity) = activity.intent?.hasExtra(RuntimeActivity.EXTRA_PLUGIN_BUNDLE) == true
 
@@ -474,6 +492,14 @@ object RuntimeInputInstaller : Application.ActivityLifecycleCallbacks {
     // setContentView clears the content, and runs after Created.
     override fun onActivityStarted(activity: Activity) {
         install(activity)
+        if (isGame(activity)) {
+            val tap = (activity.window?.callback as? HostWindowCallback)?.tap
+            val manager = activity.getSystemService(InputManager::class.java)
+            if (tap != null && manager != null && activity !in listening) {
+                manager.registerInputDeviceListener(tap, Handler(Looper.getMainLooper()))
+                listening[activity] = tap
+            }
+        }
         if (isGame(activity) && noticed.put(activity, true) == null) {
             // RuntimeActivity puts up its own cover; an engine's own Activity gets the one the
             // factory read for it, before the notice, so the bar knows it is covered.
@@ -489,7 +515,11 @@ object RuntimeInputInstaller : Application.ActivityLifecycleCallbacks {
     override fun onActivityPaused(activity: Activity) {
         if (isGame(activity)) RuntimeWatchdog.inFront = false
     }
-    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) {
+        val tap = listening.remove(activity) ?: return
+        activity.getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(tap)
+        tap.clearDevices()
+    }
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
 }
