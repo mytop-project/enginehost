@@ -34,6 +34,7 @@ object SaveBackups {
 
     private const val BACKUPS = "save-backups"
     private const val STAMP = "yyyy-MM-dd'T'HH-mm-ss"
+    private const val STAGING_PREFIX = ".save-backup-"
 
     /**
      * [gameFolder]'s backups under [root] (the save location's root, beside its `saves`):
@@ -44,20 +45,42 @@ object SaveBackups {
         File(File(root, BACKUPS), SaveLocationStore.syncedFolderIn(root, gameFolder).name)
 
     /** Backs [sources] up into a new dated folder in [backups]; never into one that exists. */
-    fun backUp(sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Pair<File, Copied> {
+    fun backUp(sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Pair<File, Copied> =
+        backUp(sources, backups, now, requireComplete = false, onFile = onFile)
+
+    private fun backUp(
+        sources: List<File>,
+        backups: File,
+        now: Long,
+        requireComplete: Boolean,
+        onFile: (Int) -> Unit,
+    ): Pair<File, Copied> {
         val base = SimpleDateFormat(STAMP, Locale.ROOT).format(Date(now))
-        var target = File(backups, base)
-        var suffix = 2
-        while (target.exists()) target = File(backups, "$base-${suffix++}")
-        if (!target.mkdirs()) throw IOException("Could not make $target")
-        var files = 0
-        var skipped = 0
-        for ((source, name) in named(sources)) {
-            val copied = copyTree(source, File(target, name)) { onFile(files + it) }
-            files += copied.files
-            skipped += copied.skipped
+        Files.createDirectories(backups.toPath())
+        val staging = Files.createTempDirectory(backups.toPath(), STAGING_PREFIX).toFile()
+        try {
+            var files = 0
+            var skipped = 0
+            for ((source, name) in named(sources)) {
+                val copied = copyTree(source, File(staging, name)) { onFile(files + it) }
+                files += copied.files
+                skipped += copied.skipped
+            }
+            if (requireComplete && skipped > 0) {
+                throw IOException("Could not back up all current saves before restoring")
+            }
+            val target = synchronized(this) {
+                var candidate = File(backups, base)
+                var suffix = 2
+                while (Files.exists(candidate.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    candidate = File(backups, "$base-${suffix++}")
+                }
+                Files.move(staging.toPath(), candidate.toPath()).toFile()
+            }
+            return target to Copied(files, skipped)
+        } finally {
+            staging.deleteRecursively()
         }
-        return target to Copied(files, skipped)
     }
 
     /** The backups in [backups], newest first. Sizes are measured, so not for the main thread. */
@@ -65,7 +88,7 @@ object SaveBackups {
         if (Files.notExists(backups.toPath())) return emptyList()
         val folders = backups.listFiles() ?: throw IOException("Cannot list the save backup folder")
         return folders
-            .filter { it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
+            .filter { !it.name.startsWith(STAGING_PREFIX) && it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
             .mapNotNull { folder ->
                 val takenAt = runCatching {
                     SimpleDateFormat(STAMP, Locale.ROOT).parse(folder.name.take(STAMP.length - 2))?.time
@@ -81,8 +104,7 @@ object SaveBackups {
      */
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Copied {
         // Keep the same source names in the safety copy even if a folder is currently absent.
-        val (_, safetyCopy) = backUp(sources, backups, now)
-        if (safetyCopy.skipped > 0) throw IOException("Could not back up all current saves before restoring")
+        backUp(sources, backups, now, requireComplete = true, onFile = {})
         var files = 0
         var skipped = 0
         for ((source, name) in named(sources)) {
