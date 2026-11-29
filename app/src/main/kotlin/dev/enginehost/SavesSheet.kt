@@ -75,7 +75,7 @@ class SavesSheet(
                 list.forEach { backup ->
                     val size = Formatter.formatShortFileSize(activity, backup.bytes)
                     choice(
-                        DateUtils.formatDateTime(activity, backup.takenAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME),
+                        backupDate(backup),
                         if (backup.partial) activity.getString(R.string.saves_partial_size, size) else size,
                     ) { confirmRestore(backup, backups) }
                 }
@@ -83,12 +83,15 @@ class SavesSheet(
         }
     }
 
+    private fun backupDate(backup: SaveBackups.Backup): String =
+        DateUtils.formatDateTime(activity, backup.takenAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+
     private fun confirmRestore(backup: SaveBackups.Backup, backups: File) {
         Sheet(activity)
             .title(R.string.saves_restore_title)
-            .message(
+            .message(backupDate(backup) + "\n\n" + activity.getString(
                 if (backup.partial) R.string.saves_restore_partial_message else R.string.saves_restore_message,
-            )
+            ))
             .choice(R.string.saves_restore_confirm) {
                 run(R.string.saves_restoring, R.string.saves_restore_failed) { count ->
                     val copied = try {
@@ -141,7 +144,10 @@ class SavesSheet(
             Toast.makeText(activity, R.string.saves_operation_running, Toast.LENGTH_LONG).show()
             return
         }
-        val counter = TextView(activity).apply { setTextAppearance(R.style.TextAppearance_Enginehost_Body) }
+        val counter = TextView(activity).apply {
+            setTextAppearance(R.style.TextAppearance_Enginehost_Body)
+            text = activity.resources.getQuantityString(R.plurals.saves_files_done, 0, 0)
+        }
         val progress = Sheet(activity).title(title).content(counter).show()
         Async.load(activity, work = {
             try {
