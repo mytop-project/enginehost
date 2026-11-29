@@ -415,7 +415,14 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
         }.onSuccess {
             refresh()
-            if (oldSaves != null && oldSaves.canonicalFile != store.saveRoot().canonicalFile && oldSaves.exists()) {
+            if (oldSaves == null) return@onSuccess
+            val canMigrate = runCatching {
+                oldSaves.isDirectory && oldSaves.canonicalFile != store.saveRoot().canonicalFile
+            }.getOrElse {
+                Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
+                false
+            }
+            if (canMigrate) {
                 Sheet(this)
                     .title(R.string.move_saves_title)
                     .message(R.string.move_saves_message)
