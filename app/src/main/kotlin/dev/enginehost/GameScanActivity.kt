@@ -245,9 +245,8 @@ class GameScanActivity : EnginehostActivity() {
     private fun addShown() {
         val paths = addableRows().map { it.path }
         if (paths.isEmpty()) return
-        Async.load(this, work = { library.addPaths(paths) }) {
+        addGames(paths) {
             Toast.makeText(this, resources.getQuantityString(R.plurals.scan_added_count, paths.size, paths.size), Toast.LENGTH_SHORT).show()
-            browser.reload()
         }
     }
 
@@ -256,7 +255,16 @@ class GameScanActivity : EnginehostActivity() {
         when {
             row.kind == FindingKind.ARCHIVE -> Toast.makeText(this, R.string.archive_needs_unpack, Toast.LENGTH_LONG).show()
             row.added -> startActivity(GameActivity.intent(this, File(row.path)))
-            else -> Async.load(this, work = { library.addPaths(listOf(row.path)) }) { browser.reload() }
+            else -> addGames(listOf(row.path))
+        }
+    }
+
+    private fun addGames(paths: List<String>, onAdded: () -> Unit = {}) {
+        Async.load(this, work = { library.addPaths(paths) }, failed = { error ->
+            Toast.makeText(this, ErrorText.of(this, error, R.string.scan_add_failed), Toast.LENGTH_LONG).show()
+        }) {
+            onAdded()
+            browser.reload()
         }
     }
 
