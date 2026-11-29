@@ -529,6 +529,7 @@
     <string name="save_folder_path_copied">Folder path copied</string>
     <string name="not_now">Not now</string>
     <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>
+    <string name="migration_source_changed">The original save folder changed since the move was offered. Check its location before moving the files.</string>
     <string name="migration_engine_folder_overlap">An engine still uses the original folder or an overlapping folder. Review per-engine save folders before moving these files.</string>
     <string name="migration_failed">Couldn\'t move the saves: %1$s</string>
     <string name="migration_result">Moved %1$d files; %2$d conflicts kept in place; %3$d failed</string>

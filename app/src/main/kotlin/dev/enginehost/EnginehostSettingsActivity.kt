@@ -446,18 +446,21 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             movePrompt = null
             refresh()
             if (oldSaves == null) return@onSuccess
-            val destination = runCatching {
-                store.saveRoot().canonicalFile.takeIf { oldSaves.isDirectory && oldSaves.canonicalFile != it }
+            val move = runCatching {
+                val source = oldSaves.canonicalFile
+                val destination = store.saveRoot().canonicalFile
+                (source to destination).takeIf { source.isDirectory && source != destination }
             }.getOrElse {
                 Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
                 null
             }
-            if (destination != null) {
+            if (move != null) {
+                val (source, destination) = move
                 var prompt: android.app.Dialog? = null
                 prompt = Sheet(this)
                     .title(R.string.move_saves_title)
-                    .message(getString(R.string.move_saves_message, oldSaves.absolutePath, destination.absolutePath))
-                    .choice(R.string.migrate) { migrate(oldSaves, destination) }
+                    .message(getString(R.string.move_saves_message, source.absolutePath, destination.absolutePath))
+                    .choice(R.string.migrate) { migrate(source, destination) }
                     .choice(R.string.leave_saves_in_place) {}
                     .onDismiss { if (movePrompt === prompt) movePrompt = null }
                     .show()
@@ -485,7 +488,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         Async.load(applicationContext, work = {
             runCatching {
                 check(store.saveRoot().canonicalFile == destination) { getString(R.string.migration_destination_changed) }
-                val sourcePath = source.canonicalFile.toPath()
+                check(source.canonicalFile == source) { getString(R.string.migration_source_changed) }
+                val sourcePath = source.toPath()
                 val overlapsEngineFolder = store.overrides().values.any { root ->
                     val enginePath = File(root, "saves").canonicalFile.toPath()
                     enginePath.startsWith(sourcePath) || sourcePath.startsWith(enginePath)
