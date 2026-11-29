@@ -142,13 +142,14 @@ object SaveBackups {
     /**
      * Puts [backup] back: [sources] are backed up into [backups] first, then the backup's
      * files are copied over them. Files the backup does not hold are left alone.
+     * [onFile] counts copies across both phases. [Restored.copied] counts only the restore.
      */
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Restored {
         if (!backupAvailable(backup, backups)) throw BackupUnavailable()
         val entries = backup.list()?.takeIf { it.isNotEmpty() } ?: throw BackupUnavailable()
         // Keep the same source names in the safety copy even if a folder is currently absent.
-        val safetyFolder = try {
-            backUp(sources, backups, now, requireComplete = true, onFile = {})?.first
+        val safety = try {
+            backUp(sources, backups, now, requireComplete = true, onFile = onFile)
         } catch (error: IOException) {
             throw SafetyBackupFailed(error)
         }
@@ -156,15 +157,16 @@ object SaveBackups {
         val destinations = named(sources)
         val destinationNames = destinations.map { (_, name) -> name }.toSet()
         var files = 0
+        val safetyFiles = safety?.second?.files ?: 0
         // A backup can have folders from a previous save layout. Report those as left out.
         var skipped = entries.count { it !in destinationNames }
         for ((source, name) in destinations) {
             val from = File(backup, name)
-            val copied = copyTree(from, source, overwrite = true) { onFile(files + it) }
+            val copied = copyTree(from, source, overwrite = true) { onFile(safetyFiles + files + it) }
             files += copied.files
             skipped += copied.skipped
         }
-        return Restored(Copied(files, skipped), safetyFolder)
+        return Restored(Copied(files, skipped), safety?.first)
     }
 
     private fun backupAvailable(backup: File, backups: File): Boolean {
