@@ -137,7 +137,7 @@ object ScanController {
         }.start()
     }
 
-    /** Stops the walk, or the size pass, between folders. What was found so far is kept. */
+    /** Stops the walk or size pass. What was found or fully measured so far is kept. */
     @Synchronized
     fun stop() {
         stopRequested = true
@@ -153,7 +153,9 @@ object ScanController {
             if (batch.isEmpty()) break
             for (path in batch) {
                 if (stopRequested) return
-                library.setSize(path, FolderSize.measure(File(path)) { stopRequested })
+                val size = FolderSize.measure(File(path)) { stopRequested }
+                if (stopRequested) return
+                library.setSize(path, size)
                 measured++
                 if (measured % 5 == 0) publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))
             }
