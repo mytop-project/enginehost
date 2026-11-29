@@ -33,6 +33,10 @@ class SavesSheet(
             Sheet(activity).title(pending.title).message(pending.message).choice(R.string.ok) { show() }.show()
             return
         }
+        if (operationKey in activeOperations) {
+            Toast.makeText(activity, R.string.saves_operation_running, Toast.LENGTH_LONG).show()
+            return
+        }
         val sheet = Sheet(activity).title(R.string.section_saves).message(where())
         val backups = saves.backups
         if (backups == null || (saves.sources.isEmpty() && saves.restoreSources.isEmpty())) {
