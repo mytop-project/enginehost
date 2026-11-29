@@ -366,7 +366,7 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
             if (!event.isControllerInput()) return@let
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
-                    if (event.repeatCount != 0) return true
+                    if (event.repeatCount != 0 || hotkeyHeld.any { (device, _) -> device != event.deviceId }) return true
                     pending += event.keyCode
                     hotkeyHeld += event.deviceId to event.keyCode
                     render()

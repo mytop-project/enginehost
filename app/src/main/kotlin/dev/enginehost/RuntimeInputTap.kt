@@ -61,7 +61,8 @@ import java.util.WeakHashMap
  * from the view hierarchy. No installed plugin is built that way.
  */
 class RuntimeInputTap(private val activity: Activity) {
-    private val combo = HostMenuCombo(HostMenuHotkeyStore(activity).combo())
+    private val customCombo = HostMenuHotkeyStore(activity).customCombo()
+    private val combos = mutableMapOf<Int, HostMenuCombo>()
     private val profiles = ControllerProfileStore(activity)
     private val cache = mutableMapOf<Int, ControllerProfile>()
 
@@ -107,15 +108,24 @@ class RuntimeInputTap(private val activity: Activity) {
             return null
         }
         if (!event.isControllerInput()) return event
-        val corrected = profile(event.deviceId).apply(event)
+        val padProfile = profile(event.deviceId)
+        val corrected = padProfile.apply(event)
+        // Setup records physical key codes. The built-in shortcut uses the normalized labels.
+        val shortcutKey = if (customCombo == null) corrected.keyCode else event.keyCode
+        val combo = combos.getOrPut(event.deviceId) {
+            HostMenuCombo(customCombo ?: HostMenuHotkeyStore.DEFAULT_COMBO)
+        }
         val verdict = when (corrected.action) {
-            KeyEvent.ACTION_DOWN -> combo.down(corrected.keyCode)
-            KeyEvent.ACTION_UP -> combo.up(corrected.keyCode)
+            KeyEvent.ACTION_DOWN -> combo.down(shortcutKey)
+            KeyEvent.ACTION_UP -> combo.up(shortcutKey)
             else -> HostMenuCombo.Verdict.Pass
         }
         return when (verdict) {
             is HostMenuCombo.Verdict.Open -> {
-                verdict.stuck.forEach { forward(release(corrected, it)) }
+                verdict.stuck.forEach { key ->
+                    val deliveredKey = if (customCombo == null) key else padProfile.keys[key] ?: key
+                    forward(release(corrected, deliveredKey))
+                }
                 HostMenu.show(activity)
                 null
             }

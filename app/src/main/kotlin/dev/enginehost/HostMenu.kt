@@ -22,11 +22,12 @@ import android.view.KeyEvent
 class HostMenuHotkeyStore(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    fun combo(): Set<Int> = preferences.getStringSet(KEY_COMBO, null)
+    fun combo(): Set<Int> = customCombo() ?: DEFAULT_COMBO
+
+    internal fun customCombo(): Set<Int>? = preferences.getStringSet(KEY_COMBO, null)
         ?.mapNotNull(String::toIntOrNull)
         ?.toSet()
         ?.takeIf { it.isNotEmpty() }
-        ?: DEFAULT_COMBO
 
     fun setCombo(keyCodes: Set<Int>) {
         require(keyCodes.isNotEmpty()) { "A shortcut needs at least one button" }
