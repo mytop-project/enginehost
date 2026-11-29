@@ -351,12 +351,19 @@ class ConfigEditorActivity : EnginehostActivity() {
     private fun browseExecFile(root: File, current: File) {
         val request = folderRequest
         Async.load(this, work = {
+            val gamePath = root.canonicalFile.toPath()
+            val directoryPath = current.canonicalFile.toPath()
+            require(directoryPath.startsWith(gamePath)) { "The entry directory is outside the game folder" }
             val files = current.listFiles() ?: throw java.io.IOException("Could not list the entry file directory")
-            val entries = files
+            val entries = files.asSequence()
+                .filter { file ->
+                    !java.nio.file.Files.isSymbolicLink(file.toPath()) ||
+                        runCatching { file.canonicalFile.toPath().startsWith(gamePath) }.getOrDefault(false)
+                }
                 .map { BrowsedEntry(it, it.isDirectory) }
                 .sortedWith(compareBy({ !it.directory }, { it.file.name.lowercase() }))
-            val atRoot = runCatching { current.canonicalPath == root.canonicalPath }.getOrDefault(true)
-            entries to atRoot
+                .toList()
+            entries to (current == root)
         }, failed = {
             if (request == folderRequest) typeExecFile()
         }) { (entries, atRoot) ->
