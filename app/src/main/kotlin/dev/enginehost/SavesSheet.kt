@@ -1,5 +1,7 @@
 package dev.enginehost
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.TextView
@@ -132,6 +134,7 @@ class SavesSheet(
         var launcher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>? = null
         launcher = activity.activityResultRegistry.register(key, ActivityResultContracts.StartActivityForResult()) { result ->
             launcher?.unregister()
+            if (result.resultCode != Activity.RESULT_OK) return@register
             val uri = result.data?.data ?: return@register
             val destination = StorageFolder.absolutePath(uri)
             if (destination == null) {
@@ -148,7 +151,12 @@ class SavesSheet(
                 activity.getString(R.string.saves_copied, target.absolutePath) + skippedNote(copied.skipped)
             }
         }
-        launcher.launch(StorageFolder.pickerIntent())
+        try {
+            launcher.launch(StorageFolder.pickerIntent())
+        } catch (_: ActivityNotFoundException) {
+            launcher.unregister()
+            Toast.makeText(activity, R.string.saves_folder_picker_unavailable, Toast.LENGTH_LONG).show()
+        }
     }
 
     /** Runs [work] off the main thread under a sheet that counts the files done, then says what happened. */
