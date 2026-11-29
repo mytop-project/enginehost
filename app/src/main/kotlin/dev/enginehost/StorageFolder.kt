@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
 import java.io.File
+import java.io.IOException
 
 /** Common system-file-manager selection and external-storage path mapping. */
 object StorageFolder {
@@ -62,16 +63,22 @@ object StorageFolder {
     private fun resolveDocument(uri: Uri, documentId: (Uri) -> String): File? {
         if (uri.authority != "com.android.externalstorage.documents") return null
         val id = runCatching { documentId(uri) }.getOrNull() ?: return null
-        val parts = id.split(':', limit = 2)
-        val volume = parts[0]
-        val root = if (volume.equals("primary", ignoreCase = true)) {
-            Environment.getExternalStorageDirectory().canonicalFile
-        } else {
-            File("/storage", volume).canonicalFile.takeIf { it.isDirectory } ?: return null
+        return try {
+            val parts = id.split(':', limit = 2)
+            val volume = parts[0]
+            val root = if (volume.equals("primary", ignoreCase = true)) {
+                Environment.getExternalStorageDirectory().canonicalFile
+            } else {
+                File("/storage", volume).canonicalFile.takeIf { it.isDirectory } ?: return null
+            }
+            val relative = parts.getOrNull(1).orEmpty()
+            val candidate = if (relative.isEmpty()) root else File(root, relative).canonicalFile
+            candidate.takeIf { it == root || it.toPath().startsWith(root.toPath()) }
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
         }
-        val relative = parts.getOrNull(1).orEmpty()
-        val candidate = if (relative.isEmpty()) root else File(root, relative).canonicalFile
-        return candidate.takeIf { it == root || it.toPath().startsWith(root.toPath()) }
     }
 
     fun hasNativePathAccess(): Boolean =
