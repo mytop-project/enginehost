@@ -151,7 +151,8 @@ object SaveBackups {
     private fun backupAvailable(backup: File, backups: File): Boolean {
         val root = backups.toPath().toAbsolutePath().normalize()
         val copy = backup.toPath().toAbsolutePath().normalize()
-        return copy.parent == root && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) &&
+        return copy.parent == root && backupName.matches(copy.fileName.toString()) &&
+            Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) &&
             Files.isDirectory(copy, LinkOption.NOFOLLOW_LINKS)
     }
 
