@@ -3,6 +3,9 @@ package dev.enginehost
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -41,7 +44,7 @@ class TestingConfigStore(private val directory: File) {
     }
 
     fun discard(gameFolder: File) {
-        java.nio.file.Files.deleteIfExists(file(gameFolder).toPath())
+        Files.deleteIfExists(file(gameFolder).toPath())
     }
 
     /**
@@ -82,8 +85,16 @@ class TestingConfigStore(private val directory: File) {
 object FolderConfigFile {
     fun write(gameFolder: File, document: JSONObject) {
         EngineConfigReader.parseDocument(document.toString())
-        val configFile = File(gameFolder, CONFIG_FILE_NAME)
-        require(!configFile.exists() || configFile.isFile) { "$CONFIG_FILE_NAME is not a file" }
-        configFile.writeText(document.toString(2) + "\n")
+        val target = File(gameFolder, CONFIG_FILE_NAME).toPath()
+        require(!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            "$CONFIG_FILE_NAME must be a regular file"
+        }
+        val staged = Files.createTempFile(gameFolder.toPath(), ".enginehost-config-", ".tmp")
+        try {
+            staged.toFile().writeText(document.toString(2) + "\n")
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            runCatching { Files.deleteIfExists(staged) }
+        }
     }
 }
