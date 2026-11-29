@@ -565,15 +565,18 @@ class EnginehostSettingsActivity : EnginehostActivity() {
      */
     private fun showEngineRows(installed: List<String>) {
         engines = (installed + store.overrides().keys).distinct().sortedBy { EngineNames.family(it) }
-        engineSaveRows.removeAllViews()
-        if (engines.isNotEmpty()) {
-            val row = LayoutInflater.from(this).inflate(R.layout.item_engine_save, engineSaveRows, false)
-            row.findViewById<TextView>(R.id.engineName).setText(R.string.engine_save_elsewhere)
+        if (engines.isEmpty()) {
+            engineSaveRows.removeAllViews()
+        } else {
+            val row = engineSaveRows.getChildAt(0) ?: LayoutInflater.from(this)
+                .inflate(R.layout.item_engine_save, engineSaveRows, false).also {
+                    it.findViewById<TextView>(R.id.engineName).setText(R.string.engine_save_elsewhere)
+                    it.setOnClickListener { showEngineSheet() }
+                    engineSaveRows.addView(it)
+                }
             val elsewhere = engines.filter { store.overrideFor(it) != null }.map { EngineNames.family(it) }
             row.findViewById<TextView>(R.id.engineSavePath).text =
                 if (elsewhere.isEmpty()) getString(R.string.engine_save_elsewhere_none) else elsewhere.joinToString(", ")
-            row.setOnClickListener { showEngineSheet() }
-            engineSaveRows.addView(row)
         }
         findViewById<TextView>(R.id.engineSaveEmpty).visibility = if (engines.isEmpty()) View.VISIBLE else View.GONE
     }
