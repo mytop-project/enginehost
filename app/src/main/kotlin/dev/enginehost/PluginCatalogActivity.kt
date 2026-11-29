@@ -195,9 +195,13 @@ class PluginCatalogActivity : EnginehostActivity() {
         val generation = ++renderGeneration
         Async.load(this, work = {
             readRequested()
-            runCatching { readSnapshot() }.getOrNull()
+            readSnapshot()
+        }, failed = {
+            if (generation == renderGeneration) {
+                statusText.text = getString(R.string.catalog_load_failed)
+            }
         }) { read ->
-            if (read == null || generation != renderGeneration) return@load
+            if (generation != renderGeneration) return@load
             snapshot = read
             // The game's own title is known once its config is read, here.
             if (message == null) statusText.text = intro()

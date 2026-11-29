@@ -736,6 +736,7 @@
     <string name="host_stopped_title">Enginehost stopped</string>
     <string name="launch_retry">Try again</string>
     <string name="catalog_refresh_failed">Couldn\'t refresh the core catalog. Try again.</string>
+    <string name="catalog_load_failed">Couldn\'t read the saved core catalog. Refresh to try again.</string>
     <string name="launch_runtime_still_stopping">The previous game is still closing. Wait a moment and try again.</string>
 
     <!-- Reporting a game that will not behave -->
