@@ -95,13 +95,22 @@ class TestingConfigStore(private val directory: File) {
  * could not read.
  */
 object FolderConfigFile {
-    fun write(gameFolder: File, document: JSONObject) {
-        EngineConfigReader.parseDocument(document.toString())
+    fun readExisting(gameFolder: File): String? {
         val target = File(gameFolder, CONFIG_FILE_NAME).toPath()
-        require(!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) return null
+        require(Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             "$CONFIG_FILE_NAME must be a regular file"
         }
-        replaceConfigText(target, document.toString(2) + "\n")
+        return target.toFile().readText()
+    }
+
+    @Synchronized
+    fun write(gameFolder: File, document: JSONObject, expected: String?) {
+        EngineConfigReader.parseDocument(document.toString())
+        check(readExisting(gameFolder) == expected) {
+            "The game folder’s setup changed. Open Save again to review the replacement."
+        }
+        replaceConfigText(File(gameFolder, CONFIG_FILE_NAME).toPath(), document.toString(2) + "\n")
     }
 }
 

@@ -841,38 +841,38 @@ class ConfigEditorActivity : EnginehostActivity() {
         val toFolder = saveToFolderSwitch.isChecked
         val request = folderRequest
         setSaving(true)
-        Async.load(this, work = { File(folder, CONFIG_FILE_NAME).isFile }, failed = { error ->
+        Async.load(this, work = { if (toFolder) FolderConfigFile.readExisting(folder) else null }, failed = { error ->
             setSaving(false)
             if (request == folderRequest) {
                 report(R.string.could_not_save, ErrorText.of(this, error, R.string.config_needs_attention))
             }
-        }) { folderHasConfig ->
+        }) { existing ->
             setSaving(false)
             if (request != folderRequest || folderPath != folder) return@load
-            if (toFolder && folderHasConfig) {
+            if (existing != null) {
                 Sheet(this).warning()
                     .title(R.string.replace_folder_config_title)
                     .message(R.string.replace_folder_config_message)
                     .choice(R.string.replace_folder_config_confirm, Sheet.Tone.DANGER) {
-                        if (request == folderRequest) commitSave(document, folder, toFolder = true)
+                        if (request == folderRequest) commitSave(document, folder, toFolder = true, expected = existing)
                     }
                     .choice(R.string.cancel) {}
                     .show()
             } else {
-                commitSave(document, folder, toFolder)
+                commitSave(document, folder, toFolder, expected = null)
             }
         }
     }
 
     /** Writes the setup off the main thread, then says where it went. */
-    private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean) {
+    private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean, expected: String?) {
         if (saving || folderPath != folder) return
         setSaving(true)
         Async.load(this, work = {
             val drafts = TestingConfigStore.of(this)
             val pending = drafts.get(folder)
             GameConfigStore.of(this).set(folder, document)
-            val folderError = if (toFolder) runCatching { FolderConfigFile.write(folder, document) }.exceptionOrNull() else null
+            val folderError = if (toFolder) runCatching { FolderConfigFile.write(folder, document, expected) }.exceptionOrNull() else null
             // Settle only the draft that existed before this save began.
             val cleanupError = if (folderError == null && pending != null) {
                 runCatching { drafts.discard(folder, pending) }.exceptionOrNull()
