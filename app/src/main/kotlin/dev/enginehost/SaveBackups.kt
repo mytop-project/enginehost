@@ -35,6 +35,7 @@ object SaveBackups {
     class Copied(val files: Int, val skipped: Int)
 
     class NoSavesCopied(val skipped: Int) : IOException()
+    class BackupUnavailable : IOException()
     class SafetyBackupFailed(cause: IOException) : IOException(cause)
 
     private const val BACKUPS = "save-backups"
@@ -117,15 +118,14 @@ object SaveBackups {
      * files are copied over them. Files the backup does not hold are left alone.
      */
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Copied {
-        if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-            throw IOException("The selected save backup is unavailable")
-        }
+        if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) throw BackupUnavailable()
         // Keep the same source names in the safety copy even if a folder is currently absent.
         try {
             backUp(sources, backups, now, requireComplete = true, onFile = {})
         } catch (error: IOException) {
             throw SafetyBackupFailed(error)
         }
+        if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) throw BackupUnavailable()
         var files = 0
         var skipped = 0
         for ((source, name) in named(sources)) {

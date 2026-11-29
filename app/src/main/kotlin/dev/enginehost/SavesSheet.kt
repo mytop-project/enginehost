@@ -99,6 +99,8 @@ class SavesSheet(
                 run(R.string.saves_restoring, R.string.saves_restore_failed) { count ->
                     val copied = try {
                         SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)
+                    } catch (_: SaveBackups.BackupUnavailable) {
+                        return@run activity.getString(R.string.saves_restore_backup_unavailable)
                     } catch (error: SaveBackups.SafetyBackupFailed) {
                         return@run ErrorText.of(activity, error, R.string.saves_restore_safety_failed)
                     }
