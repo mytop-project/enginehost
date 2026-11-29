@@ -198,7 +198,22 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun renderUpdates(installed: List<InstalledPlugin>) {
         val generation = ++updatesGeneration
-        Async.load(this, work = { runCatching { PluginUpdateCheck(this).pending() }.getOrDefault(emptyList()) }) { pending ->
+        Async.load(this, work = { PluginUpdateCheck(this).pending() }, failed = {
+            if (generation == updatesGeneration) {
+                updatesPanel.removeAllViews()
+                updatesPanel.visibility = View.VISIBLE
+                val row = layoutInflater.inflate(R.layout.item_release_build, updatesPanel, false)
+                row.findViewById<TextView>(R.id.buildLabel).setText(R.string.plugin_updates_load_failed)
+                row.findViewById<Button>(R.id.buildInstallButton).apply {
+                    setText(R.string.plugin_updates_load_retry)
+                    setOnClickListener {
+                        isEnabled = false
+                        renderUpdates(installed)
+                    }
+                }
+                updatesPanel.addView(row)
+            }
+        }) { pending ->
             if (generation == updatesGeneration) showUpdates(pending, installed)
         }
     }
