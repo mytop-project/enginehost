@@ -61,7 +61,28 @@ class GamePage(
 
     /** Shows [game]'s page. */
     fun show(game: File) {
-        if (folder != game) folderLineExpanded = false
+        if (folder != game) {
+            folderLineExpanded = false
+            primary = GamePrimary.PLAY
+            favourite = false
+            chosenPicture = false
+            playButton.setText(primary.label)
+            playButton.isEnabled = false
+            showTestingRow(game, null)
+            root.findViewById<android.view.ViewGroup>(R.id.gameSections).removeAllViews()
+            root.findViewById<View>(R.id.gameEngine).visibility = View.GONE
+            root.findViewById<View>(R.id.plateLine).visibility = View.GONE
+            root.findViewById<ImageView>(R.id.plateArt).apply {
+                setImageDrawable(null)
+                visibility = View.GONE
+            }
+            root.findViewById<View>(R.id.platePlaceholder).visibility = View.VISIBLE
+            root.findViewById<TextView>(R.id.gameStatus).apply {
+                setText(R.string.game_details_loading)
+                setTextColor(ContextCompat.getColor(activity, R.color.eh_text_secondary))
+                visibility = View.VISIBLE
+            }
+        }
         folder = game
         refresh()
     }
