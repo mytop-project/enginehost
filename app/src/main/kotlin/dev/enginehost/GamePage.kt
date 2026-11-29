@@ -108,12 +108,25 @@ class GamePage(
                 if (current == generation && folder == game) showTestingRow(game, testing)
             }
             val isFavourite = runCatching { GameLibraryStore(activity.applicationContext).isFavourite(game) }.getOrDefault(false)
-            val hasChosenPicture = GameArt.hasChosen(activity, game)
-            val status = GameStatus.of(activity, game)
+            val hasChosenPicture = runCatching { GameArt.hasChosen(activity, game) }.getOrDefault(false)
+            val status = try {
+                GameStatus.of(activity, game)
+            } catch (error: Exception) {
+                Async.onMain(activity) {
+                    if (folder != game || current != generation) return@onMain
+                    playButton.isEnabled = false
+                    root.findViewById<TextView>(R.id.gameStatus).apply {
+                        text = ErrorText.of(activity, error, R.string.game_details_failed)
+                        visibility = View.VISIBLE
+                        setTextColor(ContextCompat.getColor(activity, R.color.eh_caution))
+                    }
+                }
+                return@run
+            }
             // The art is the game's own icon (GameIcon), read from the same
             // config the status just resolved. The executable can sit on
             // removable storage, so this stays off the thread that is drawing.
-            val art = status.config?.let { GameArt.load(activity, game, it) }
+            val art = status.config?.let { config -> runCatching { GameArt.load(activity, game, config) }.getOrNull() }
             Async.onMain(activity) {
                 if (folder != game || current != generation) return@onMain
                 showTitle(game, status.title)
