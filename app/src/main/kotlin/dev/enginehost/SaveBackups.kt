@@ -172,7 +172,14 @@ object SaveBackups {
                 val target = to.toPath().resolve(root.relativize(file).toString())
                 try {
                     if (overwrite) {
-                        Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+                        // Keep the current save in place until the replacement has been fully copied.
+                        val staged = Files.createTempFile(target.parent, ".save-restore-", ".tmp")
+                        try {
+                            Files.copy(file, staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+                            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                        } finally {
+                            runCatching { Files.deleteIfExists(staged) }
+                        }
                     } else if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                         Files.copy(file, target, StandardCopyOption.COPY_ATTRIBUTES)
                     }
