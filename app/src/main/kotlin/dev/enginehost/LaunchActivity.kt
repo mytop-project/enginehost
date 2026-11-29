@@ -50,6 +50,7 @@ class LaunchActivity : EnginehostActivity() {
 
     private lateinit var gameFolder: File
     private var runtimeStarted = false
+    private var restartPending = false
     /** Set once the runtime has covered this screen: the engine drew, and a later exit is the game ending or dying. */
     private var runtimeCovered = false
     private var lastCrash: CrashWatch.Crash? = null
@@ -68,6 +69,8 @@ class LaunchActivity : EnginehostActivity() {
         gameFolder = File(path)
         runtimeCovered = savedInstanceState?.getBoolean(STATE_COVERED) ?: false
         runtimeStarted = savedInstanceState?.getBoolean(STATE_STARTED) ?: false
+        restartPending = savedInstanceState?.getBoolean(STATE_RESTART_PENDING) ?: false
+        restartArguments = savedInstanceState?.getStringArray(STATE_RESTART_ARGUMENTS)
         // A recreated launch floor still belongs to the runtime it started. The main process's in-memory
         // registry may be empty after restoration, but must not replace a newer game's registration.
         RunningGame.restore(gameFolder, runtimeStarted)
@@ -99,13 +102,22 @@ class LaunchActivity : EnginehostActivity() {
         // past "Starting…": the old planning result went to the screen that
         // was destroyed. It plans again (review, 2026-10-16). With a runtime
         // started, this screen waits for its result as before.
-        if (savedInstanceState == null || !runtimeStarted) launch() else showTitle(null)
+        when {
+            restartPending -> {
+                showStarting()
+                launchWhenRuntimeGone(attempt = 1)
+            }
+            !runtimeStarted -> launch()
+            else -> showTitle(null)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_COVERED, runtimeCovered)
         outState.putBoolean(STATE_STARTED, runtimeStarted)
+        outState.putBoolean(STATE_RESTART_PENDING, restartPending)
+        outState.putStringArray(STATE_RESTART_ARGUMENTS, restartArguments)
         outState.putLong(STATE_SESSION_AT, sessionStartedAt)
         outState.putString(STATE_SAVES_IN, savesIn)
         outState.putString(STATE_SAVE_ROOT_REFUSED, saveRootRefused)
@@ -374,6 +386,7 @@ class LaunchActivity : EnginehostActivity() {
         // arguments; a retry or a later launch starts clean.
         restartArguments?.let { plan.intent.putExtra(RuntimeActivity.EXTRA_RESTART_ARGUMENTS, it) }
         restartArguments = null
+        restartPending = false
         runCatching { startActivityForResult(plan.intent, REQUEST_RUNTIME) }
             .onFailure {
                 Log.e(TAG, "Failed to enter the Enginehost runtime", it)
@@ -478,6 +491,7 @@ class LaunchActivity : EnginehostActivity() {
     /** The game is not running and the person is owed a sentence about why. */
     private fun showFailure(message: String, retry: Boolean, fix: Intent? = null, fixLabel: Int = 0) {
         runtimeStarted = false
+        restartPending = false
         failureFix = fix
         findViewById<Button>(R.id.retryButton).setText(if (fix != null) fixLabel else R.string.launch_retry)
         findViewById<TextView>(R.id.launchStatus).apply {
@@ -534,6 +548,8 @@ class LaunchActivity : EnginehostActivity() {
             // exit and not a crash: plan the launch again, from this same
             // intent, once the old runtime process has gone.
             restartArguments = data?.getStringArrayExtra(RuntimeActivity.EXTRA_RESTART_ARGUMENTS)
+            restartPending = true
+            runtimeStarted = false
             HostEvents.record(this, "runtime ended: the engine asked to restart")
             showStarting()
             launchWhenRuntimeGone()
@@ -682,6 +698,8 @@ class LaunchActivity : EnginehostActivity() {
         private const val EXIT_RECORD_MAX_ATTEMPTS = 15
         private const val STATE_COVERED = "covered"
         private const val STATE_STARTED = "started"
+        private const val STATE_RESTART_PENDING = "restartPending"
+        private const val STATE_RESTART_ARGUMENTS = "restartArguments"
         private const val STATE_SAVES_IN = "savesIn"
         private const val STATE_SAVE_ROOT_REFUSED = "saveRootRefused"
         private const val GAME_ENDED_EXITED = EnginehostIntents.REASON_EXITED
