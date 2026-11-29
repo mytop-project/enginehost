@@ -191,8 +191,9 @@ class SavesSheet(
         }
         try {
             launcher.launch(StorageFolder.pickerIntent())
-        } catch (_: ActivityNotFoundException) {
+        } catch (error: RuntimeException) {
             launcher.unregister()
+            if (error !is ActivityNotFoundException && error !is SecurityException) throw error
             Toast.makeText(activity, R.string.saves_folder_picker_unavailable, Toast.LENGTH_LONG).show()
         }
     }
