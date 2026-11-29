@@ -206,9 +206,16 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     override fun onResume() {
         super.onResume()
+        visibleSettings = this
+        showPendingMoveError()
         refresh()
         showDroidtop()
         endHandOver?.invoke()
+    }
+
+    override fun onPause() {
+        if (visibleSettings === this) visibleSettings = null
+        super.onPause()
     }
 
     /** About's droidtop row: Get or Open droidtop, or gone while "Suggest droidtop" is off. */
@@ -456,29 +463,38 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
         count.text = getString(R.string.migration_progress, 0)
         val sheet = Sheet(this).title(R.string.move_saves_title).content(count).show()
-        Async.load(this, work = {
+        Async.load(applicationContext, work = {
             runCatching {
                 check(store.saveRoot().canonicalFile == destination) { getString(R.string.migration_destination_changed) }
                 store.migrate(source, destination) { done ->
                     if (done % PROGRESS_EVERY == 0) Async.onMain(this) { count.text = getString(R.string.migration_progress, done) }
                 }
-            }.also { migrating.set(false) }
+            }
         }) { result ->
-            if (sheet.isShowing) sheet.dismiss()
+            migrating.set(false)
+            if (Async.alive(this) && sheet.isShowing) sheet.dismiss()
             val message = result.fold(
                 { getString(R.string.migration_result, it.copied + it.alreadyPresent, it.conflicts, it.failures) },
                 { getString(R.string.migration_failed, ErrorText.of(this, it, R.string.folder_unusable_choice)) },
             )
             val moved = result.getOrNull()
             if (moved == null || moved.conflicts > 0 || moved.failures > 0) {
-                Sheet(this).title(R.string.move_saves_title)
-                    .message(message + "\n\n" + getString(R.string.migration_remaining, source.absolutePath))
-                    .choice(R.string.ok) {}
-                    .show()
+                pendingMoveError = message + "\n\n" + getString(R.string.migration_remaining, source.absolutePath)
+                visibleSettings?.showPendingMoveError()
             } else {
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun showPendingMoveError() {
+        if (!Async.alive(this)) return
+        val message = pendingMoveError ?: return
+        pendingMoveError = null
+        Sheet(this).title(R.string.move_saves_title)
+            .message(message)
+            .choice(R.string.ok) {}
+            .show()
     }
 
     private fun refresh() {
@@ -750,5 +766,9 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         /** How many saved files between two updates of the move's count. */
         private const val PROGRESS_EVERY = 25
         private val migrating = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        // Main-thread state. The activity reference is held only while Settings is resumed.
+        private var visibleSettings: EnginehostSettingsActivity? = null
+        private var pendingMoveError: String? = null
     }
 }
