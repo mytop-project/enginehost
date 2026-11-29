@@ -6,6 +6,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The game page's Saves row (mytop-project/tracker#238): where the game's saves are, then
@@ -21,6 +22,8 @@ class SavesSheet(
     /** Called after a restore, so the page reads the saves again. */
     private val onChanged: () -> Unit,
 ) {
+    private val operationKey = game.toPath().toAbsolutePath().normalize()
+
     fun show() {
         val sheet = Sheet(activity).title(R.string.section_saves).message(where())
         val backups = saves.backups
@@ -116,14 +119,22 @@ class SavesSheet(
 
     /** Runs [work] off the main thread under a sheet that counts the files done, then says what happened. */
     private fun run(title: Int, work: ((Int) -> Unit) -> String) {
+        if (!activeOperations.add(operationKey)) {
+            Toast.makeText(activity, R.string.saves_operation_running, Toast.LENGTH_LONG).show()
+            return
+        }
         val counter = TextView(activity).apply { setTextAppearance(R.style.TextAppearance_Enginehost_Body) }
         val progress = Sheet(activity).title(title).content(counter).show()
         Async.load(activity, work = {
-            runCatching {
-                work { files ->
-                    Async.onMain(activity) { counter.text = activity.resources.getQuantityString(R.plurals.saves_files_done, files, files) }
-                }
-            }.getOrElse { ErrorText.of(activity, it, R.string.saves_failed) }
+            try {
+                runCatching {
+                    work { files ->
+                        Async.onMain(activity) { counter.text = activity.resources.getQuantityString(R.plurals.saves_files_done, files, files) }
+                    }
+                }.getOrElse { ErrorText.of(activity, it, R.string.saves_failed) }
+            } finally {
+                activeOperations.remove(operationKey)
+            }
         }) { outcome ->
             progress.dismiss()
             Sheet(activity).title(title).message(outcome).choice(R.string.ok) {}.show()
@@ -132,4 +143,8 @@ class SavesSheet(
 
     private fun skippedNote(copied: SaveBackups.Copied): String =
         if (copied.skipped == 0) "" else "\n" + activity.resources.getQuantityString(R.plurals.saves_skipped, copied.skipped, copied.skipped)
+
+    private companion object {
+        val activeOperations = ConcurrentHashMap.newKeySet<java.nio.file.Path>()
+    }
 }
