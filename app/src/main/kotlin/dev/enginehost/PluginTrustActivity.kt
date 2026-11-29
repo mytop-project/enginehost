@@ -254,6 +254,7 @@ class PluginTrustActivity : EnginehostActivity() {
             )
             val button = row.findViewById<Button>(R.id.buildInstallButton)
             button.setText(R.string.update)
+            button.isEnabled = !updating
             buttons += button
             updatesPanel.addView(row)
             update to button
@@ -262,6 +263,7 @@ class PluginTrustActivity : EnginehostActivity() {
         // there is anything to update.
         val all = (layoutInflater.inflate(R.layout.item_primary_button, updatesPanel, false) as Button).also {
             it.setText(R.string.update_all)
+            it.isEnabled = !updating
             updatesPanel.addView(it)
             buttons += it
         }
@@ -270,7 +272,7 @@ class PluginTrustActivity : EnginehostActivity() {
         // Home's "N core updates" opens here for the updates, which sit under every installed card (about sixty after
         // Update all), so it read as the approvals list (BlueStacks rig, 2026-11-27, mytop-project/tracker#967). Focus
         // brings Update all into view, once: a redraw after installing does not pull the pad back.
-        if (intent.getBooleanExtra(EXTRA_UPDATES, false) && !updatesFocused) {
+        if (all.isEnabled && intent.getBooleanExtra(EXTRA_UPDATES, false) && !updatesFocused) {
             updatesFocused = true
             all.requestFocus()
         }
