@@ -71,25 +71,28 @@ class SavesSheet(
                 Sheet(activity).title(R.string.saves_restore).message(R.string.saves_no_backups).choice(R.string.ok) {}.show()
                 return@load
             }
+            val datedBackups = list.map { it to backupDate(it) }
+            val dateCounts = datedBackups.groupingBy { (_, date) -> date }.eachCount()
             Sheet(activity).title(R.string.saves_restore).apply {
-                list.forEach { backup ->
+                datedBackups.forEach { (backup, date) ->
                     val size = Formatter.formatShortFileSize(activity, backup.bytes)
+                    val title = if ((dateCounts[date] ?: 0) > 1) "$date\n${backup.folder.name}" else date
                     choice(
-                        backupDate(backup),
+                        title,
                         if (backup.partial) activity.getString(R.string.saves_partial_size, size) else size,
-                    ) { confirmRestore(backup, backups) }
+                    ) { confirmRestore(backup, backups, title) }
                 }
             }.show()
         }
     }
 
     private fun backupDate(backup: SaveBackups.Backup): String =
-        DateUtils.formatDateTime(activity, backup.takenAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+        DateUtils.formatDateTime(activity, backup.takenAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR)
 
-    private fun confirmRestore(backup: SaveBackups.Backup, backups: File) {
+    private fun confirmRestore(backup: SaveBackups.Backup, backups: File, title: String) {
         Sheet(activity)
             .title(R.string.saves_restore_title)
-            .message(backupDate(backup) + "\n\n" + activity.getString(
+            .message(title + "\n\n" + activity.getString(
                 if (backup.partial) R.string.saves_restore_partial_message else R.string.saves_restore_message,
             ))
             .choice(R.string.saves_restore_confirm) {
