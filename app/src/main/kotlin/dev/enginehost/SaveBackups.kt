@@ -68,6 +68,7 @@ object SaveBackups {
     ): Pair<File, Copied>? {
         val base = SimpleDateFormat(STAMP, Locale.ROOT).format(Date(now))
         requireOutsideSources(backups, sources)
+        if (Files.isSymbolicLink(backups.toPath())) throw IOException("The save backup folder was redirected")
         Files.createDirectories(backups.toPath())
         val staging = Files.createTempDirectory(backups.toPath(), STAGING_PREFIX).toFile()
         try {
@@ -102,7 +103,8 @@ object SaveBackups {
 
     /** The backups in [backups], newest first. Sizes are measured, so not for the main thread. */
     fun list(backups: File): List<Backup> {
-        if (Files.notExists(backups.toPath())) return emptyList()
+        if (Files.notExists(backups.toPath(), LinkOption.NOFOLLOW_LINKS)) return emptyList()
+        if (!Files.isDirectory(backups.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("The save backup folder is unavailable")
         val folders = backups.listFiles() ?: throw IOException("Cannot list the save backup folder")
         val timestamp = SimpleDateFormat(STAMP, Locale.ROOT).apply { isLenient = false }
         return folders
@@ -127,14 +129,14 @@ object SaveBackups {
      * files are copied over them. Files the backup does not hold are left alone.
      */
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Restored {
-        if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) throw BackupUnavailable()
+        if (!backupAvailable(backup, backups)) throw BackupUnavailable()
         // Keep the same source names in the safety copy even if a folder is currently absent.
         val safetyFolder = try {
             backUp(sources, backups, now, requireComplete = true, onFile = {})?.first
         } catch (error: IOException) {
             throw SafetyBackupFailed(error)
         }
-        if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) throw BackupUnavailable()
+        if (!backupAvailable(backup, backups)) throw BackupUnavailable()
         var files = 0
         var skipped = 0
         for ((source, name) in named(sources)) {
@@ -144,6 +146,13 @@ object SaveBackups {
             skipped += copied.skipped
         }
         return Restored(Copied(files, skipped), safetyFolder)
+    }
+
+    private fun backupAvailable(backup: File, backups: File): Boolean {
+        val root = backups.toPath().toAbsolutePath().normalize()
+        val copy = backup.toPath().toAbsolutePath().normalize()
+        return copy.parent == root && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) &&
+            Files.isDirectory(copy, LinkOption.NOFOLLOW_LINKS)
     }
 
     /** Copies [sources] into a new folder named for the game inside [destination], for the person to keep elsewhere. */
