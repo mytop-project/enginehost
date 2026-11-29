@@ -143,7 +143,10 @@ class SavesSheet(
                     val safetyNote = restored.safetyBackup?.let {
                         "\n\n" + activity.getString(R.string.saves_restore_safety_location, it.absolutePath)
                     }.orEmpty()
-                    result + skippedNote(copied.skipped) + safetyNote
+                    val partial = if (copied.files > 0 && copied.skipped > 0) {
+                        activity.getString(R.string.saves_restore_incomplete) + " "
+                    } else ""
+                    partial + result + skippedNote(copied.skipped) + safetyNote
                 }
             }
             .choice(R.string.saves_choose_another_backup) { chooseBackup(backups) }
