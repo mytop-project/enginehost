@@ -208,17 +208,17 @@ object SaveBackups {
                 }
                 val target = to.toPath().resolve(root.relativize(file).toString())
                 try {
-                    if (overwrite) {
-                        // Keep the current save in place until the replacement has been fully copied.
-                        val staged = Files.createTempFile(target.parent, ".save-restore-", ".tmp")
-                        try {
-                            Files.copy(file, staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+                    // Publish only complete files, including in a partial backup or export.
+                    val staged = Files.createTempFile(target.parent, ".save-copy-", ".tmp")
+                    try {
+                        Files.copy(file, staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+                        if (overwrite) {
                             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                        } finally {
-                            runCatching { Files.deleteIfExists(staged) }
+                        } else {
+                            Files.move(staged, target)
                         }
-                    } else if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-                        Files.copy(file, target, StandardCopyOption.COPY_ATTRIBUTES)
+                    } finally {
+                        runCatching { Files.deleteIfExists(staged) }
                     }
                     onFile(++files)
                 } catch (_: IOException) {
