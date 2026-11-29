@@ -149,6 +149,7 @@ class SaveLocationStore(context: Context) {
             var copied = 0
             var conflicts = 0
             var failures = 0
+            var filesProcessed = 0
             val directories = mutableListOf<File>()
             val unreadable = mutableSetOf<File>()
             from.walkBottomUp().onEnter { directory ->
@@ -175,7 +176,7 @@ class SaveLocationStore(context: Context) {
                     if (target.isDirectory || target.mkdirs()) directories += item
                     else failures++
                 } else {
-                    onFile(copied + conflicts + failures)
+                    onFile(filesProcessed++)
                     try {
                         target.parentFile?.mkdirs()
                         if (target.exists()) {
