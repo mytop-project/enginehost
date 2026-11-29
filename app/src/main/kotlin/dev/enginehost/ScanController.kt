@@ -25,13 +25,20 @@ object FolderSize {
             Files.walkFileTree(
                 target.toPath(),
                 object : SimpleFileVisitor<Path>() {
+                    private fun canVisit(): Boolean = !cancelled() && ++entries <= MAX_ENTRIES
+
+                    override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+                        if (canVisit()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
+
                     override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        if (!canVisit()) return FileVisitResult.TERMINATE
                         total += attrs.size()
-                        return if (++entries > MAX_ENTRIES || cancelled()) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
+                        return FileVisitResult.CONTINUE
                     }
 
                     // A name the storage layer cannot serve is skipped, never fatal.
-                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult =
+                        if (canVisit()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
                 },
             )
         }
