@@ -45,9 +45,10 @@ class SavesSheet(
 
     /** Where the saves are, in the words of the three placements; the full path is the next line. */
     private fun where(): String {
-        val path = saves.sources.joinToString("\n") { it.absolutePath }.ifBlank { saves.folder?.absolutePath.orEmpty() }
+        val folders = if (saves.besideGame) saves.restoreSources else saves.sources
+        val path = folders.joinToString("\n") { it.absolutePath }.ifBlank { saves.folder?.absolutePath.orEmpty() }
         return when {
-            saves.besideGame && saves.sources.isEmpty() -> activity.getString(R.string.saves_beside_no_folder, path)
+            saves.besideGame && saves.restoreSources.isEmpty() -> activity.getString(R.string.saves_beside_no_folder, path)
             saves.besideGame -> activity.getString(R.string.saves_beside_folders, path)
             else -> path
         }
