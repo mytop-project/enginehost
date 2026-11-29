@@ -75,7 +75,14 @@ class SavesSheet(
                 .show()
         }) { list ->
             if (list.isEmpty()) {
-                Sheet(activity).title(R.string.saves_restore).message(R.string.saves_no_backups).choice(R.string.ok) {}.show()
+                val sheet = Sheet(activity).title(R.string.saves_restore)
+                if (saves.sources.isEmpty()) {
+                    sheet.message(R.string.saves_no_backups_or_files)
+                } else {
+                    sheet.message(R.string.saves_no_backups)
+                        .choice(R.string.saves_back_up) { backUp(backups) }
+                }
+                sheet.choice(R.string.ok) {}.show()
                 return@load
             }
             val datedBackups = list.map { it to backupDate(it) }
