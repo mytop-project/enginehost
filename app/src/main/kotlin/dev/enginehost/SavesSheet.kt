@@ -97,7 +97,11 @@ class SavesSheet(
                 if (backup.partial) R.string.saves_restore_partial_message else R.string.saves_restore_message,
             ))
             .choice(R.string.saves_restore_confirm) {
-                run(R.string.saves_restoring, R.string.saves_restore_failed) { count ->
+                run(
+                    R.string.saves_restoring,
+                    R.string.saves_restore_failed,
+                    initialMessage = R.string.saves_restore_preparing,
+                ) { count ->
                     val restored = try {
                         SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)
                     } catch (_: SaveBackups.BackupUnavailable) {
@@ -148,14 +152,20 @@ class SavesSheet(
     }
 
     /** Runs [work] off the main thread under a sheet that counts the files done, then says what happened. */
-    private fun run(title: Int, failure: Int = R.string.saves_failed, work: ((Int) -> Unit) -> String) {
+    private fun run(
+        title: Int,
+        failure: Int = R.string.saves_failed,
+        initialMessage: Int? = null,
+        work: ((Int) -> Unit) -> String,
+    ) {
         if (!activeOperations.add(operationKey)) {
             Toast.makeText(activity, R.string.saves_operation_running, Toast.LENGTH_LONG).show()
             return
         }
         val counter = TextView(activity).apply {
             setTextAppearance(R.style.TextAppearance_Enginehost_Body)
-            text = activity.resources.getQuantityString(R.plurals.saves_files_done, 0, 0)
+            text = initialMessage?.let { activity.getString(it) }
+                ?: activity.resources.getQuantityString(R.plurals.saves_files_done, 0, 0)
         }
         val progress = Sheet(activity).title(title).content(counter).show()
         Async.load(activity, work = {
