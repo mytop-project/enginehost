@@ -425,6 +425,8 @@
     <string name="saves_backup_unreadable">No save files could be copied. Check that the save folders are available and try again.</string>
     <string name="saves_restore_title">Restore this backup?</string>
     <string name="saves_restore_message">Your current saves are backed up first. Saves this backup doesn\'t have are kept.</string>
+    <string name="saves_partial_size">Partial backup · %1$s</string>
+    <string name="saves_restore_partial_message">Some files were skipped when this backup was made. Your current saves are backed up first, and files missing from this backup are kept.</string>
     <string name="saves_restore_confirm">Restore</string>
     <string name="saves_none_restored">No save files were restored. Check this backup or choose another.</string>
     <string name="saves_copied">Copied to %1$s</string>

@@ -73,9 +73,10 @@ class SavesSheet(
             }
             Sheet(activity).title(R.string.saves_restore).apply {
                 list.forEach { backup ->
+                    val size = Formatter.formatShortFileSize(activity, backup.bytes)
                     choice(
                         DateUtils.formatDateTime(activity, backup.takenAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME),
-                        Formatter.formatShortFileSize(activity, backup.bytes),
+                        if (backup.partial) activity.getString(R.string.saves_partial_size, size) else size,
                     ) { confirmRestore(backup, backups) }
                 }
             }.show()
@@ -85,7 +86,9 @@ class SavesSheet(
     private fun confirmRestore(backup: SaveBackups.Backup, backups: File) {
         Sheet(activity)
             .title(R.string.saves_restore_title)
-            .message(R.string.saves_restore_message)
+            .message(
+                if (backup.partial) R.string.saves_restore_partial_message else R.string.saves_restore_message,
+            )
             .choice(R.string.saves_restore_confirm) {
                 run(R.string.saves_restoring) { count ->
                     val copied = SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)

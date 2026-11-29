@@ -27,7 +27,9 @@ import java.util.Locale
  */
 object SaveBackups {
     /** One backup: where it is, when it was taken (from its name) and its size. */
-    class Backup(val folder: File, val takenAt: Long, val bytes: Long)
+    class Backup(val folder: File, val takenAt: Long, val bytes: Long) {
+        val partial: Boolean get() = folder.name.endsWith(PARTIAL_SUFFIX)
+    }
 
     /** What a copy did: files copied, and files that could not be (unreadable, or a link that was skipped). */
     class Copied(val files: Int, val skipped: Int)
@@ -37,6 +39,7 @@ object SaveBackups {
     private const val BACKUPS = "save-backups"
     private const val STAMP = "yyyy-MM-dd'T'HH-mm-ss"
     private const val STAGING_PREFIX = ".save-backup-"
+    private const val PARTIAL_SUFFIX = "-partial"
 
     /**
      * [gameFolder]'s backups under [root] (the save location's root, beside its `saves`):
@@ -74,10 +77,11 @@ object SaveBackups {
             }
             if (!requireComplete && files == 0) throw NoSavesCopied(skipped)
             val target = synchronized(this) {
-                var candidate = File(backups, base)
+                val marker = if (skipped > 0) PARTIAL_SUFFIX else ""
+                var candidate = File(backups, base + marker)
                 var suffix = 2
                 while (Files.exists(candidate.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                    candidate = File(backups, "$base-${suffix++}")
+                    candidate = File(backups, "$base-${suffix++}$marker")
                 }
                 Files.move(staging.toPath(), candidate.toPath()).toFile()
             }
