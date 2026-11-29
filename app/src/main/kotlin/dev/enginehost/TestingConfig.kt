@@ -27,6 +27,7 @@ import java.security.MessageDigest
 class TestingConfigStore(private val directory: File) {
     /** One pending testing configuration and when it was stored. */
     data class Pending(val config: JSONObject, val savedAt: Long)
+    class DraftChanged : IllegalStateException("The testing configuration changed. Open it again before making a choice.")
 
     fun get(gameFolder: File): Pending? {
         val stored = runCatching { JSONObject(file(gameFolder).readText()) }.getOrNull() ?: return null
@@ -64,8 +65,8 @@ class TestingConfigStore(private val directory: File) {
 
     private fun checkCurrent(current: Pending?, expected: Pending?) {
         if (expected == null) return
-        check(current != null && current.savedAt == expected.savedAt && current.config.toString() == expected.config.toString()) {
-            "The testing configuration changed. Open it again before making a choice."
+        if (current == null || current.savedAt != expected.savedAt || current.config.toString() != expected.config.toString()) {
+            throw DraftChanged()
         }
     }
 

@@ -831,11 +831,14 @@ class ConfigEditorActivity : EnginehostActivity() {
         if (saving || folderPath != folder) return
         setSaving(true)
         Async.load(this, work = {
+            val drafts = TestingConfigStore.of(this)
+            val pending = drafts.get(folder)
             GameConfigStore.of(this).set(folder, document)
             val folderError = if (toFolder) runCatching { FolderConfigFile.write(folder, document) }.exceptionOrNull() else null
-            // Saved is the working config now; a pending test is settled by it.
-            val cleanupError = if (folderError == null) {
-                runCatching { TestingConfigStore.of(this).discard(folder) }.exceptionOrNull()
+            // Settle only the draft that existed before this save began.
+            val cleanupError = if (folderError == null && pending != null) {
+                runCatching { drafts.discard(folder, pending) }.exceptionOrNull()
+                    ?.takeUnless { it is TestingConfigStore.DraftChanged }
             } else null
             Triple(File(folder, CONFIG_FILE_NAME).isFile, folderError, cleanupError)
         }, failed = { error ->
