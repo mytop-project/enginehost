@@ -663,7 +663,7 @@ class ConfigEditorActivity : EnginehostActivity() {
             if (!folder.isDirectory) return@load Opened(false, Result.success(null), null)
             Opened(
                 directory = true,
-                current = runCatching { GameConfigs.document(this, folder) },
+                current = runCatching { GameConfigs.document(this, folder, failOnUnreadableFolder = true) },
                 testing = runCatching { TestingConfigStore.of(this).get(folder)?.config }.getOrNull(),
             )
         }) { opened -> if (request == folderRequest) showFolder(folder, opened) }
@@ -674,16 +674,16 @@ class ConfigEditorActivity : EnginehostActivity() {
             toast(getString(R.string.supplied_path_invalid))
             return
         }
+        val current = opened.current.getOrElse { error ->
+            report(R.string.config_needs_attention, ErrorText.of(this, error, R.string.config_read_failed))
+            return
+        }
         folderPath = folder
         folderLabel.text = folder.absolutePath
         editorFields.visibility = View.VISIBLE
-        val current = opened.current.getOrElse {
-            toast(getString(R.string.could_not_open_config, CONFIG_FILE_NAME, it.message))
-            null
-        }
         loadedDocument = current?.json?.let { JSONObject(it.toString()) } ?: JSONObject()
         showConfigSource(folderHasConfig = current?.source == GameConfigs.Source.GAME_FOLDER)
-        if (current == null && opened.current.isSuccess && opened.testing == null) toast(getString(R.string.new_configuration))
+        if (current == null && opened.testing == null) toast(getString(R.string.new_configuration))
         intent.getStringExtra(EXTRA_CONFIG)?.takeIf(String::isNotBlank)?.let { callerConfig ->
             runCatching { mergeMissing(loadedDocument, JSONObject(callerConfig)) }
                 .onFailure { toast(getString(R.string.ignored_invalid_caller, it.message)) }

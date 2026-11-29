@@ -658,6 +658,7 @@
     <string name="new_configuration">New setup</string>
     <string name="config_needs_attention">Setup needs attention</string>
     <string name="could_not_open_config">Could not open %1$s: %2$s</string>
+    <string name="config_read_failed">Couldn\'t read the existing setup. Check that the folder is available, then open it again.</string>
     <string name="supplied_path_invalid">That path is not an accessible folder</string>
     <string name="ignored_invalid_caller">Ignored an invalid caller config: %1$s</string>
     <string name="scanning_selected">Reading the folder…</string>

@@ -35,11 +35,11 @@ object GameConfigs {
     class Document(val json: JSONObject, val text: String, val source: Source)
 
     /** The config that applies to [gameFolder] (see the class comment), or null when it has none of its own. */
-    fun document(context: Context, gameFolder: File): Document? {
+    fun document(context: Context, gameFolder: File, failOnUnreadableFolder: Boolean = false): Document? {
         val store = GameConfigStore.of(context)
         val folderFile = File(gameFolder, CONFIG_FILE_NAME)
         if (folderFile.isFile) {
-            val text = runCatching { folderFile.readText() }.getOrNull()
+            val text = if (failOnUnreadableFolder) folderFile.readText() else runCatching { folderFile.readText() }.getOrNull()
             val json = text?.let { runCatching { JSONObject(it) }.getOrNull() }
             if (text != null && json != null) {
                 if (store.get(gameFolder) == null) runCatching { store.set(gameFolder, json) }
