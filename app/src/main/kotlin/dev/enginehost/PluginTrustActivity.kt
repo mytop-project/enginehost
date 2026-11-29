@@ -141,21 +141,24 @@ class PluginTrustActivity : EnginehostActivity() {
         val generation = ++listGeneration
         val requestedPackage = intent.getStringExtra(EXTRA_BUNDLE)
         Async.load(this, work = {
-            runCatching {
-                // One card per installed build: several builds of a line can sit side
-                // by side, each approved, denied and removed on its own. A line's
-                // builds stay together, newest first.
-                val installed = PluginRegistry.discoverAll(this)
-                    .filter { requestedPackage == null || it.bundleId == requestedPackage }
-                    .sortedWith(
-                        compareBy<InstalledPlugin>({ it.info.engine }, { it.bundleId })
-                            .thenByDescending { it.info.pluginVersion }
-                            .thenBy { it.archiveSha256 },
-                    )
-                // A core with an old signature gets one press that fixes it (mytop-project/tracker#774).
-                val replacements = runCatching { PluginUpdateCheck(this).replacements(installed) }.getOrDefault(emptyMap())
-                installed.map { factsOf(it, replacements) }
-            }.getOrDefault(emptyList())
+            // Keep builds of a line together, newest first.
+            val installed = PluginRegistry.discoverAll(this)
+                .filter { requestedPackage == null || it.bundleId == requestedPackage }
+                .sortedWith(
+                    compareBy<InstalledPlugin>({ it.info.engine }, { it.bundleId })
+                        .thenByDescending { it.info.pluginVersion }
+                        .thenBy { it.archiveSha256 },
+                )
+            // A core with an old signature gets one press that fixes it (mytop-project/tracker#774).
+            val replacements = runCatching { PluginUpdateCheck(this).replacements(installed) }.getOrDefault(emptyMap())
+            installed.map { factsOf(it, replacements) }
+        }, failed = {
+            if (generation == listGeneration) {
+                Sheet(this).message(R.string.plugin_installed_load_failed)
+                    .choice(R.string.plugin_updates_load_retry) { render() }
+                    .choice(R.string.close) {}
+                    .show()
+            }
         }) { cards ->
             if (generation == listGeneration) showPlugins(cards, requestedPackage)
         }
