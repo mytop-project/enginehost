@@ -33,9 +33,9 @@ on:
         type: boolean
         default: false
   # A change to the harness (its scripts and the debug build's adb hooks), the test games or this
-  # workflow is run where it is pushed.
+  # workflow is run when pushed to a release channel.
   push:
-    branches-ignore: [develop]
+    branches: [unstable, testing, stable]
     paths:
       - ".github/workflows/conformance-emulator.yml"
       - "tools/core-harness/**"
