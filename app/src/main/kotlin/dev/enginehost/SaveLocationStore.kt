@@ -189,7 +189,11 @@ class SaveLocationStore(context: Context) {
                                 item.inputStream().use { input -> partial.outputStream().use { output -> input.copyTo(output) } }
                                 if (sameContents(item, partial)) {
                                     Files.move(partial.toPath(), target.toPath())
-                                    if (item.delete()) copied++ else failures++
+                                    when {
+                                        !sameContents(item, target) -> conflicts++
+                                        item.delete() -> copied++
+                                        else -> failures++
+                                    }
                                 } else {
                                     failures++
                                 }
