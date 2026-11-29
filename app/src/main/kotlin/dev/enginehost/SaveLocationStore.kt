@@ -103,6 +103,7 @@ class SaveLocationStore(context: Context) {
         val canonical = folder.canonicalFile
         require(canonical.isDirectory || canonical.mkdirs()) { "Could not create the selected folder" }
         require(canonical.canWrite()) { "The selected folder is not writable" }
+        saveRootFor(canonical)
         return canonical
     }
 
