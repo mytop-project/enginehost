@@ -98,20 +98,24 @@ class SavesSheet(
             ))
             .choice(R.string.saves_restore_confirm) {
                 run(R.string.saves_restoring, R.string.saves_restore_failed) { count ->
-                    val copied = try {
+                    val restored = try {
                         SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)
                     } catch (_: SaveBackups.BackupUnavailable) {
                         return@run activity.getString(R.string.saves_restore_backup_unavailable)
                     } catch (error: SaveBackups.SafetyBackupFailed) {
                         return@run ErrorText.of(activity, error, R.string.saves_restore_safety_failed)
                     }
+                    val copied = restored.copied
                     Async.onMain(activity, onChanged)
                     val result = if (copied.files == 0) {
                         activity.getString(R.string.saves_none_restored)
                     } else {
                         activity.resources.getQuantityString(R.plurals.saves_restored, copied.files, copied.files)
                     }
-                    result + skippedNote(copied.skipped)
+                    val safetyNote = restored.safetyBackup?.let {
+                        "\n\n" + activity.getString(R.string.saves_restore_safety_location, it.absolutePath)
+                    }.orEmpty()
+                    result + skippedNote(copied.skipped) + safetyNote
                 }
             }
             .choice(android.R.string.cancel) {}

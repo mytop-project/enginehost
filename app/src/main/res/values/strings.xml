@@ -441,6 +441,7 @@
     <string name="saves_backup_size_unavailable">Size unavailable</string>
     <string name="saves_restore_partial_message">Some files were skipped when this backup was made. Enginehost backs up your current saves first, then replaces matching files. Other saves stay in place.</string>
     <string name="saves_restore_confirm">Restore</string>
+    <string name="saves_restore_safety_location">Previous saves were backed up to %1$s</string>
     <string name="saves_restore_backup_unavailable">This backup is no longer available. Check the storage or choose another backup.</string>
     <string name="saves_none_restored">No save files were restored. Check this backup or choose another.</string>
     <string name="saves_restore_failed">Couldn\'t finish restoring saves. Check that the backup and save folders are available.</string>

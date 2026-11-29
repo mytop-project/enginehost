@@ -34,6 +34,8 @@ object SaveBackups {
     /** What a copy did: files copied, and files that could not be (unreadable, or a link that was skipped). */
     class Copied(val files: Int, val skipped: Int)
 
+    class Restored(val copied: Copied, val safetyBackup: File?)
+
     class NoSavesCopied(val skipped: Int) : IOException()
     class BackupUnavailable : IOException()
     class SafetyBackupFailed(cause: IOException) : IOException(cause)
@@ -121,10 +123,10 @@ object SaveBackups {
      * Puts [backup] back: [sources] are backed up into [backups] first, then the backup's
      * files are copied over them. Files the backup does not hold are left alone.
      */
-    fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Copied {
+    fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Restored {
         if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) throw BackupUnavailable()
         // Keep the same source names in the safety copy even if a folder is currently absent.
-        try {
+        val (safetyFolder, safetyCopy) = try {
             backUp(sources, backups, now, requireComplete = true, onFile = {})
         } catch (error: IOException) {
             throw SafetyBackupFailed(error)
@@ -138,7 +140,7 @@ object SaveBackups {
             files += copied.files
             skipped += copied.skipped
         }
-        return Copied(files, skipped)
+        return Restored(Copied(files, skipped), safetyFolder.takeIf { safetyCopy.files > 0 })
     }
 
     /** Copies [sources] into a new folder named for the game inside [destination], for the person to keep elsewhere. */
