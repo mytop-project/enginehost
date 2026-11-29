@@ -48,7 +48,13 @@ class SavesSheet(
     }
 
     private fun backUp(backups: File) = run(R.string.saves_backing_up) { count ->
-        val (_, copied) = SaveBackups.backUp(saves.sources, backups, System.currentTimeMillis(), count)
+        val (_, copied) = try {
+            SaveBackups.backUp(saves.sources, backups, System.currentTimeMillis(), count)
+        } catch (error: SaveBackups.NoSavesCopied) {
+            return@run activity.getString(
+                if (error.skipped == 0) R.string.saves_none_to_back_up else R.string.saves_backup_unreadable,
+            )
+        }
         activity.resources.getQuantityString(R.plurals.saves_backed_up, copied.files, copied.files) + skippedNote(copied)
     }
 

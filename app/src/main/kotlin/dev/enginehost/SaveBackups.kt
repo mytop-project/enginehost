@@ -32,6 +32,8 @@ object SaveBackups {
     /** What a copy did: files copied, and files that could not be (unreadable, or a link that was skipped). */
     class Copied(val files: Int, val skipped: Int)
 
+    class NoSavesCopied(val skipped: Int) : IOException()
+
     private const val BACKUPS = "save-backups"
     private const val STAMP = "yyyy-MM-dd'T'HH-mm-ss"
     private const val STAGING_PREFIX = ".save-backup-"
@@ -70,6 +72,7 @@ object SaveBackups {
             if (requireComplete && skipped > 0) {
                 throw IOException("Could not back up all current saves before restoring")
             }
+            if (!requireComplete && files == 0) throw NoSavesCopied(skipped)
             val target = synchronized(this) {
                 var candidate = File(backups, base)
                 var suffix = 2
