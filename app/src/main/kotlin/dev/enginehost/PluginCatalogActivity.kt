@@ -726,16 +726,31 @@ class PluginCatalogActivity : EnginehostActivity() {
                 // Any build can be installed beside the ones there (owner, 2026-10-16: "Users should
                 // not be tied to only one plugin version"); a game's pluginVersion allowlist picks
                 // among them. Only the very build already installed says so instead.
-                if (isInstalledBuild(installed, build)) {
-                    installButton.setText(R.string.installed)
+                val installedBuild = isInstalledBuild(installed, build)
+                if (installedBuild) installing.remove(build.bundleId)
+                val unavailableLabel = when {
+                    installedBuild -> getString(R.string.installed)
+                    build.apiVersion != dev.enginehost.api.EnginePluginContract.API_VERSION ->
+                        getString(R.string.requires_api, build.apiVersion)
+                    build.bundleId in installing -> getString(R.string.installing)
+                    else -> null
+                }
+                if (unavailableLabel != null) {
+                    installButton.text = unavailableLabel
                     installButton.isEnabled = false
                 }
                 installButton.setOnClickListener { view ->
+                    if (build.bundleId in installing) return@setOnClickListener
                     view.isEnabled = false
                     PluginInstaller.install(
                         this@PluginCatalogActivity,
                         build,
-                        onError = { message -> view.isEnabled = true; toast(message) },
+                        onStarted = { installing += build.bundleId },
+                        onError = { message ->
+                            installing.remove(build.bundleId)
+                            if (view.isAttachedToWindow) view.isEnabled = true else renderReleases()
+                            toast(message)
+                        },
                         onStatus = { status -> Async.onMain(this@PluginCatalogActivity) { statusText.text = status.text } },
                     )
                 }
