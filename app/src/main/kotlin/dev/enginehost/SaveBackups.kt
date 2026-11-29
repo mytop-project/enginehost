@@ -57,7 +57,7 @@ object SaveBackups {
 
     /** Backs [sources] up into a new dated folder in [backups]; never into one that exists. */
     fun backUp(sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Pair<File, Copied> =
-        backUp(sources, backups, now, requireComplete = false, onFile = onFile)
+        checkNotNull(backUp(sources, backups, now, requireComplete = false, onFile = onFile))
 
     private fun backUp(
         sources: List<File>,
@@ -65,7 +65,7 @@ object SaveBackups {
         now: Long,
         requireComplete: Boolean,
         onFile: (Int) -> Unit,
-    ): Pair<File, Copied> {
+    ): Pair<File, Copied>? {
         val base = SimpleDateFormat(STAMP, Locale.ROOT).format(Date(now))
         requireOutsideSources(backups, sources)
         Files.createDirectories(backups.toPath())
@@ -81,7 +81,10 @@ object SaveBackups {
             if (requireComplete && skipped > 0) {
                 throw IOException("Could not back up all current saves before restoring")
             }
-            if (!requireComplete && files == 0) throw NoSavesCopied(skipped)
+            if (files == 0) {
+                if (requireComplete) return null
+                throw NoSavesCopied(skipped)
+            }
             val target = synchronized(this) {
                 val marker = if (skipped > 0) PARTIAL_SUFFIX else ""
                 var candidate = File(backups, base + marker)
@@ -126,8 +129,8 @@ object SaveBackups {
     fun restore(backup: File, sources: List<File>, backups: File, now: Long, onFile: (Int) -> Unit = {}): Restored {
         if (!Files.isDirectory(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) throw BackupUnavailable()
         // Keep the same source names in the safety copy even if a folder is currently absent.
-        val (safetyFolder, safetyCopy) = try {
-            backUp(sources, backups, now, requireComplete = true, onFile = {})
+        val safetyFolder = try {
+            backUp(sources, backups, now, requireComplete = true, onFile = {})?.first
         } catch (error: IOException) {
             throw SafetyBackupFailed(error)
         }
@@ -140,7 +143,7 @@ object SaveBackups {
             files += copied.files
             skipped += copied.skipped
         }
-        return Restored(Copied(files, skipped), safetyFolder.takeIf { safetyCopy.files > 0 })
+        return Restored(Copied(files, skipped), safetyFolder)
     }
 
     /** Copies [sources] into a new folder named for the game inside [destination], for the person to keep elsewhere. */
