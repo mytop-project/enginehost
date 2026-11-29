@@ -863,6 +863,7 @@
     </plurals>
     <string name="earlier_saves_copy">Copy</string>
     <string name="earlier_saves_not_now">Not now</string>
+    <string name="earlier_saves_copy_failed">Couldn\'t copy the earlier saves. Check that both folders are available and try again.</string>
     <string name="earlier_saves_leave">Leave them</string>
     <plurals name="earlier_saves_copied">
         <item quantity="one">Copied %1$d save file into the game folder. The original is still where it was.</item>

@@ -431,16 +431,20 @@ class LaunchActivity : EnginehostActivity() {
                 ),
             )
             .choice(R.string.earlier_saves_copy) {
-                Async.load(this, work = { saves.copy() }) { result ->
-                    val message = if (result.failed == 0) {
-                        resources.getQuantityString(R.plurals.earlier_saves_copied, result.copied, result.copied)
-                    } else {
-                        resources.getQuantityString(
+                Async.load(this, work = { saves.copy() }, failed = { error ->
+                    Log.w(TAG, "Copying earlier saves failed", error)
+                    showFailure(getString(R.string.earlier_saves_copy_failed), retry = true)
+                }) { result ->
+                    if (result.failed > 0) {
+                        val message = resources.getQuantityString(
                             R.plurals.earlier_saves_failed, result.failed, result.failed, saves.from.absolutePath,
                         )
+                        showFailure(message, retry = true)
+                    } else {
+                        val message = resources.getQuantityString(R.plurals.earlier_saves_copied, result.copied, result.copied)
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                        answered()
                     }
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                    answered()
                 }
             }
             .choice(R.string.earlier_saves_not_now) { answered() }
