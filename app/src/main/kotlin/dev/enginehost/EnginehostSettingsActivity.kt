@@ -474,6 +474,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     private fun migrate(source: File, destination: File) {
         if (!migrating.compareAndSet(false, true)) return
         val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
+        count.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         count.text = resources.getQuantityString(R.plurals.migration_progress, 0, 0)
         val sheet = Sheet(this).title(R.string.moving_saves_title).content(count).show()
         Async.load(applicationContext, work = {
@@ -488,7 +489,9 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 store.migrate(source, destination) { done ->
                     if (done == 1 || (done > 0 && done % PROGRESS_EVERY == 0)) {
                         Async.onMain(this) {
-                            count.text = resources.getQuantityString(R.plurals.migration_progress, done, done)
+                            if (sheet.isShowing) {
+                                count.text = resources.getQuantityString(R.plurals.migration_progress, done, done)
+                            }
                         }
                     }
                 }
