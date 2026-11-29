@@ -801,7 +801,7 @@ class ConfigEditorActivity : EnginehostActivity() {
         if (saving) return
         val folder = folderPath ?: return report(R.string.could_not_save, getString(R.string.choose_folder_first))
         val document = try {
-            buildDocument().also { EngineConfigReader.parseDocument(it.toString()) }
+            validatedDocument()
         } catch (error: Exception) {
             showDetectedFields(true)
             return report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
@@ -896,10 +896,15 @@ class ConfigEditorActivity : EnginehostActivity() {
         val folder = folderPath ?: return report(R.string.test_not_started, getString(R.string.choose_folder_first))
         fun reportFailure(error: Throwable) {
             showDetectedFields(true)
-            report(R.string.test_not_started, ErrorText.of(this, error, R.string.config_not_ready))
+            val message = if (error is InvalidEngineConfigException) {
+                error.message ?: getString(R.string.config_not_ready)
+            } else {
+                ErrorText.of(this, error, R.string.config_not_ready)
+            }
+            report(R.string.test_not_started, message)
         }
         val document = try {
-            buildDocument()
+            validatedDocument()
         } catch (error: Exception) {
             return reportFailure(error)
         }
@@ -917,6 +922,9 @@ class ConfigEditorActivity : EnginehostActivity() {
             }
         }
     }
+
+    private fun validatedDocument(): JSONObject =
+        buildDocument().also { EngineConfigReader.parseDocument(it.toString()) }
 
     /** Game setup's own answer to a pending testing configuration: the row, and the fields show it. */
     private fun showTestingRow() {
