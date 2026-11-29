@@ -27,8 +27,14 @@ class CapabilityProvider : ContentProvider() {
         require(selection == null && selectionArgs == null) { "Capability filtering is not supported" }
         val requested = projection?.toList() ?: COLUMNS
         require(requested.all(COLUMNS::contains)) { "Unknown capability column" }
+        val app = requireNotNull(context)
+        val installed = PluginRegistry.discover(app)
+        val launchCandidates = if (LAUNCH_CANDIDATE in requested) {
+            val trust = PluginTrustStore(app)
+            PluginResolver.currentBuilds(installed, null, trust::state).toSet()
+        } else emptySet()
         return MatrixCursor(requested.toTypedArray()).apply {
-            PluginRegistry.discover(requireNotNull(context)).forEach { plugin ->
+            installed.forEach { plugin ->
                 plugin.info.capabilities.forEach { capability ->
                     val values = mapOf(
                         BUNDLE_ID to plugin.bundleId,
@@ -47,6 +53,7 @@ class CapabilityProvider : ContentProvider() {
                             capability.runtimeComponents.forEach { (name, version) -> put(name, version.toString()) }
                         }.toString(),
                         ORIGIN to plugin.origin,
+                        LAUNCH_CANDIDATE to if (plugin in launchCandidates) 1 else 0,
                     )
                     addRow(requested.map(values::get).toTypedArray())
                 }
@@ -136,9 +143,10 @@ class CapabilityProvider : ContentProvider() {
         const val SUPPORTED_RANGES = "supportedRanges"
         const val RUNTIME_REQUIREMENTS = "runtimeRequirements"
         const val ORIGIN = "origin"
+        const val LAUNCH_CANDIDATE = "launchCandidate"
         val COLUMNS = listOf(
             BUNDLE_ID, ENGINE, ENGINE_CONTEXT, PLUGIN_VERSION, RUNTIME_VERSION,
-            SUPPORTED_VERSIONS, SUPPORTED_SERIES, SUPPORTED_RANGES, RUNTIME_REQUIREMENTS, ORIGIN,
+            SUPPORTED_VERSIONS, SUPPORTED_SERIES, SUPPORTED_RANGES, RUNTIME_REQUIREMENTS, ORIGIN, LAUNCH_CANDIDATE,
         )
     }
 }
