@@ -526,6 +526,7 @@
     <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>
     <string name="migration_failed">Couldn\'t move the saves: %1$s</string>
     <string name="migration_result">Moved %1$d files; %2$d conflicts kept in place; %3$d failed</string>
+    <string name="migration_remaining">Check the original folder for items that could not be moved:\n%1$s</string>
     <string name="migration_progress">Moving saves… %1$d files checked. The move continues if you close this window.</string>
     <string name="migration_running">Saves are still being moved. Try again when that has finished.</string>
 
