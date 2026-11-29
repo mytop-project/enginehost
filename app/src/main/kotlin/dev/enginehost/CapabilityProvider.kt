@@ -29,9 +29,12 @@ class CapabilityProvider : ContentProvider() {
         require(requested.all(COLUMNS::contains)) { "Unknown capability column" }
         val app = requireNotNull(context)
         val installed = PluginRegistry.discover(app)
-        val launchCandidates = if (LAUNCH_CANDIDATE in requested) {
+        val trustStates = if (LAUNCH_CANDIDATE in requested || NEEDS_APPROVAL in requested) {
             val trust = PluginTrustStore(app)
-            PluginResolver.currentBuilds(installed, null, trust::state).toSet()
+            installed.associateWith(trust::state)
+        } else emptyMap()
+        val launchCandidates = if (LAUNCH_CANDIDATE in requested) {
+            PluginResolver.currentBuilds(installed, null) { trustStates.getValue(it) }.toSet()
         } else emptySet()
         return MatrixCursor(requested.toTypedArray()).apply {
             installed.forEach { plugin ->
@@ -54,6 +57,7 @@ class CapabilityProvider : ContentProvider() {
                         }.toString(),
                         ORIGIN to plugin.origin,
                         LAUNCH_CANDIDATE to if (plugin in launchCandidates) 1 else 0,
+                        NEEDS_APPROVAL to if (trustStates[plugin] == PluginTrustState.PENDING) 1 else 0,
                     )
                     addRow(requested.map(values::get).toTypedArray())
                 }
@@ -144,9 +148,10 @@ class CapabilityProvider : ContentProvider() {
         const val RUNTIME_REQUIREMENTS = "runtimeRequirements"
         const val ORIGIN = "origin"
         const val LAUNCH_CANDIDATE = "launchCandidate"
+        const val NEEDS_APPROVAL = "needsApproval"
         val COLUMNS = listOf(
             BUNDLE_ID, ENGINE, ENGINE_CONTEXT, PLUGIN_VERSION, RUNTIME_VERSION,
-            SUPPORTED_VERSIONS, SUPPORTED_SERIES, SUPPORTED_RANGES, RUNTIME_REQUIREMENTS, ORIGIN, LAUNCH_CANDIDATE,
+            SUPPORTED_VERSIONS, SUPPORTED_SERIES, SUPPORTED_RANGES, RUNTIME_REQUIREMENTS, ORIGIN, LAUNCH_CANDIDATE, NEEDS_APPROVAL,
         )
     }
 }
