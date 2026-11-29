@@ -520,7 +520,7 @@
     <string name="use_android_default">Android default</string>
     <string name="android_default">Android default</string>
     <string name="move_saves_title">Move existing saves?</string>
-    <string name="move_saves_message">The new shared save folder is already active. Choose Move to copy existing saves there and remove each original after its copy is verified. Choose Leave saves in place to keep the existing files where they are.\n\nFrom %1$s\n\nTo %2$s</string>
+    <string name="move_saves_message">The new shared save folder is already active. Choose Move to copy saves from the folder below and remove each original after its copy is verified. The separate synced-saves folder used for Droidtop launches stays at the old location. Choose Leave saves in place to keep the existing files where they are.\n\nFrom %1$s\n\nTo %2$s</string>
     <string name="migrate">Move</string>
     <string name="leave_saves_in_place">Leave saves in place</string>
     <string name="moving_saves_title">Moving saves</string>
