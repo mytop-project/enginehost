@@ -540,6 +540,7 @@
         <item quantity="other">%1$d files checked. The move continues if you close this window.</item>
     </plurals>
     <string name="migration_running">Saves are still being moved. Try again when that has finished.</string>
+    <string name="migration_open_progress">Moving saves. Open progress.</string>
 
     <!-- Controller settings -->
     <string name="no_controller">No controller connected. Defaults can still be edited.</string>

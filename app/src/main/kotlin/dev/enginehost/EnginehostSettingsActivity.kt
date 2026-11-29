@@ -483,6 +483,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     private fun migrate(source: File, destination: File) {
         if (!migrating.compareAndSet(false, true)) return
         moveProgressCount = 0
+        refreshSaveFolderValue()
         showMoveProgress()
         Async.load(applicationContext, work = {
             runCatching {
@@ -506,6 +507,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         }) { result ->
             migrating.set(false)
             visibleSettings?.dismissMoveProgress()
+            visibleSettings?.refreshSaveFolderValue()
             val message = result.fold(
                 { getString(R.string.migration_result, it.copied, it.alreadyPresent, it.conflicts, it.failures) },
                 { getString(R.string.migration_failed, ErrorText.of(this, it, R.string.folder_unusable_choice)) },
@@ -580,12 +582,16 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             .show()
     }
 
+    private fun refreshSaveFolderValue() {
+        location.text = if (migrating.get()) getString(R.string.migration_open_progress) else store.root().path
+    }
+
     private fun refresh() {
         showAccent()
         refreshStats()
         val tokenValue = findViewById<TextView>(R.id.githubTokenValue)
         tokenValue.text = if (tokenStore.hasToken) getString(R.string.github_token_masked, tokenStore.masked()) else getString(R.string.github_token_hint)
-        location.text = store.root().path
+        refreshSaveFolderValue()
         val tree = browserStartStore.treeUri()
         browserStartLocation.text = if (tree == null) {
             getString(R.string.android_default)
