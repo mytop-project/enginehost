@@ -64,7 +64,7 @@ class SavesSheet(
         }
     }
 
-    private fun backUp(backups: File) = run(R.string.saves_backing_up) { count ->
+    private fun backUp(backups: File) = run(R.string.saves_backing_up, R.string.saves_backup_result) { count ->
         val (_, copied) = try {
             SaveBackups.backUp(saves.restoreSources, backups, System.currentTimeMillis(), count)
         } catch (error: SaveBackups.NoSavesCopied) {
@@ -131,6 +131,7 @@ class SavesSheet(
             .choice(R.string.saves_restore_confirm) {
                 run(
                     R.string.saves_restoring,
+                    R.string.saves_restore_result,
                     R.string.saves_restore_failed,
                     initialMessage = R.string.saves_restore_preparing,
                 ) { count ->
@@ -175,7 +176,7 @@ class SavesSheet(
                 Toast.makeText(activity, R.string.choose_shared_storage_folder, Toast.LENGTH_LONG).show()
                 return@register
             }
-            run(R.string.saves_copying, R.string.saves_export_failed) { count ->
+            run(R.string.saves_copying, R.string.saves_export_result, R.string.saves_export_failed) { count ->
                 val name = activity.getString(R.string.saves_copy_folder, game.name)
                 val (target, copied) = try {
                     SaveBackups.copyTo(saves.sources, destination, name, count)
@@ -195,7 +196,8 @@ class SavesSheet(
 
     /** Runs [work] off the main thread under a sheet that counts the files done, then says what happened. */
     private fun run(
-        title: Int,
+        progressTitle: Int,
+        resultTitle: Int,
         failure: Int = R.string.saves_failed,
         initialMessage: Int? = null,
         work: ((Int) -> Unit) -> String,
@@ -210,7 +212,7 @@ class SavesSheet(
             text = initialMessage?.let { activity.getString(it) }
                 ?: activity.resources.getQuantityString(R.plurals.saves_files_done, 0, 0)
         }
-        val progress = Sheet(activity).title(title)
+        val progress = Sheet(activity).title(progressTitle)
             .message(R.string.saves_operation_continues)
             .content(counter)
             .choice(R.string.close) {}
@@ -231,9 +233,9 @@ class SavesSheet(
             activeOperations.remove(operationKey)
             if (Async.alive(activity)) {
                 progress.dismiss()
-                Sheet(activity).title(title).message(outcome).choice(R.string.ok) {}.show()
+                Sheet(activity).title(resultTitle).message(outcome).choice(R.string.ok) {}.show()
             } else {
-                pendingResults[operationKey] = OperationResult(title, outcome)
+                pendingResults[operationKey] = OperationResult(resultTitle, outcome)
             }
         }
     }

@@ -432,6 +432,9 @@
     <string name="saves_backing_up">Backing up</string>
     <string name="saves_restoring">Restoring</string>
     <string name="saves_copying">Copying</string>
+    <string name="saves_backup_result">Save backup result</string>
+    <string name="saves_restore_result">Save restore result</string>
+    <string name="saves_export_result">Save export result</string>
     <string name="saves_no_backups">No backups yet. Back up now makes one.</string>
     <string name="saves_no_backups_or_files">No backups or current save folders were found for this game.</string>
     <string name="saves_none_to_back_up">There are no save files to back up yet.</string>
