@@ -29,14 +29,18 @@ class SavesSheet(
     fun show() {
         val sheet = Sheet(activity).title(R.string.section_saves).message(where())
         val backups = saves.backups
-        if (saves.sources.isEmpty() || backups == null) {
+        if (backups == null || (saves.sources.isEmpty() && saves.restoreSources.isEmpty())) {
             sheet.choice(R.string.ok) {}.show()
             return
         }
-        sheet.choice(activity.getString(R.string.saves_back_up)) { backUp(backups) }
-            .choice(activity.getString(R.string.saves_restore)) { chooseBackup(backups) }
-            .choice(activity.getString(R.string.saves_copy), activity.getString(R.string.saves_copy_detail)) { pickDestination() }
-            .show()
+        if (saves.sources.isNotEmpty()) sheet.choice(R.string.saves_back_up) { backUp(backups) }
+        if (saves.restoreSources.isNotEmpty()) sheet.choice(R.string.saves_restore) { chooseBackup(backups) }
+        if (saves.sources.isNotEmpty()) {
+            sheet.choice(activity.getString(R.string.saves_copy), activity.getString(R.string.saves_copy_detail)) {
+                pickDestination()
+            }
+        }
+        sheet.show()
     }
 
     /** Where the saves are, in the words of the three placements; the full path is the next line. */
@@ -51,7 +55,7 @@ class SavesSheet(
 
     private fun backUp(backups: File) = run(R.string.saves_backing_up) { count ->
         val (_, copied) = try {
-            SaveBackups.backUp(saves.sources, backups, System.currentTimeMillis(), count)
+            SaveBackups.backUp(saves.restoreSources, backups, System.currentTimeMillis(), count)
         } catch (error: SaveBackups.NoSavesCopied) {
             return@run activity.getString(
                 if (error.skipped == 0) R.string.saves_none_to_back_up else R.string.saves_backup_unreadable,
@@ -105,7 +109,7 @@ class SavesSheet(
                     initialMessage = R.string.saves_restore_preparing,
                 ) { count ->
                     val restored = try {
-                        SaveBackups.restore(backup.folder, saves.sources, backups, System.currentTimeMillis(), count)
+                        SaveBackups.restore(backup.folder, saves.restoreSources, backups, System.currentTimeMillis(), count)
                     } catch (_: SaveBackups.BackupUnavailable) {
                         return@run activity.getString(R.string.saves_restore_backup_unavailable)
                     } catch (error: SaveBackups.SafetyBackupFailed) {

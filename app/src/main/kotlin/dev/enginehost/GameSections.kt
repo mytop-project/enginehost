@@ -26,6 +26,8 @@ class SavesInfo(
     val sources: List<File> = emptyList(),
     /** Where this game's backups are kept ([SaveBackups.folderFor]). */
     val backups: File? = null,
+    /** Known locations a restore can recreate, including folders that are currently absent. */
+    val restoreSources: List<File> = sources,
 )
 
 /**
@@ -115,8 +117,9 @@ object GameSectionsLoader {
         // Located, not made: a folder that is not there yet simply has nothing in it.
         val saves = store.saveFolderPathFor(config)
         val synced = SaveLocationStore.syncedFolderIn(store.rootFor(config.engine), folder)
-        val sources = listOf(saves, synced).filter { it.isDirectory }
+        val restoreSources = listOf(saves, synced)
             .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+        val sources = restoreSources.filter { it.isDirectory }
         var latest = 0L
         var bytes = 0L
         var seen = 0
@@ -126,6 +129,6 @@ object GameSectionsLoader {
             latest = maxOf(latest, file.lastModified())
             bytes += file.length()
         }
-        return SavesInfo(false, saves, latest, bytes, sources, backups)
+        return SavesInfo(false, saves, latest, bytes, sources, backups, restoreSources)
     }
 }
