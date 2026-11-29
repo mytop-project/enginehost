@@ -322,7 +322,8 @@ class GameScanner(
         }
         synchronized(lock) { flush() }
         if (dropped.isNotEmpty()) runCatching { store.remove(dropped) }
-        runCatching { store.finishRun(runId, rootPath, complete = !stopped.get() && !cancelled) }
+        // An unreadable subtree cannot tell us which of its previously indexed games are gone.
+        store.finishRun(runId, rootPath, complete = !stopped.get() && !cancelled && unreadable.get() == 0)
         synchronized(lock) {
             listener.onFinished(
                 Summary(examined.get(), foundCount.get(), unchangedCount.get(), stopped.get() || cancelled, unreadable.get()),

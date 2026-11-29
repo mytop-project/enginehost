@@ -224,6 +224,7 @@ class GameScanActivity : EnginehostActivity() {
             state.phase == ScanController.Phase.MEASURING -> getString(R.string.scan_measuring, state.measured)
             summary == null -> null
             summary.stoppedEarly -> getString(R.string.scan_stopped, summary.directoriesExamined, summary.found)
+            summary.directoriesExamined == 1 && summary.unreadable > 0 -> getString(R.string.scan_failed)
             summary.unreadable > 0 ->
                 getString(R.string.scan_finished_skipped, summary.directoriesExamined, summary.found, summary.unreadable)
             summary.unchanged > 0 ->
