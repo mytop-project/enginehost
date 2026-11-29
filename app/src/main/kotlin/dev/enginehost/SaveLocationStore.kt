@@ -148,10 +148,25 @@ class SaveLocationStore(context: Context) {
             var copied = 0
             var conflicts = 0
             var failures = 0
-            from.walkBottomUp().forEach { item ->
+            val directories = mutableListOf<File>()
+            from.walkBottomUp().onEnter { directory ->
+                if (Files.isSymbolicLink(directory.toPath())) {
+                    failures++
+                    false
+                } else true
+            }.forEach { item ->
+                if (Files.isSymbolicLink(item.toPath())) {
+                    failures++
+                    return@forEach
+                }
                 val relative = item.relativeTo(from)
                 val target = File(to, relative.path)
+                if (runCatching { target.canonicalFile != target }.getOrDefault(true)) {
+                    failures++
+                    return@forEach
+                }
                 if (item.isDirectory) {
+                    directories += item
                     if (!target.exists() && !target.mkdirs()) failures++
                 } else {
                     onFile(copied + conflicts + failures)
@@ -179,7 +194,7 @@ class SaveLocationStore(context: Context) {
                     }
                 }
             }
-            from.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
+            directories.forEach { it.delete() }
             return MigrationResult(copied, conflicts, failures)
         }
 
