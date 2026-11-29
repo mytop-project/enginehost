@@ -95,29 +95,31 @@ class TestingConfigStore(private val directory: File) {
  * could not read.
  */
 object FolderConfigFile {
-    fun readExisting(gameFolder: File): String? {
+    fun readExisting(gameFolder: File): ByteArray? {
         val target = File(gameFolder, CONFIG_FILE_NAME).toPath()
         if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) return null
         require(Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             "$CONFIG_FILE_NAME must be a regular file"
         }
-        return target.toFile().readText()
+        return Files.readAllBytes(target)
     }
 
     @Synchronized
-    fun write(gameFolder: File, document: JSONObject, expected: String?) {
+    fun write(gameFolder: File, document: JSONObject, expected: ByteArray?) {
         EngineConfigReader.parseDocument(document.toString())
-        check(readExisting(gameFolder) == expected) {
-            "The game folder’s setup changed. Open Save again to review the replacement."
+        replaceConfigText(File(gameFolder, CONFIG_FILE_NAME).toPath(), document.toString(2) + "\n") {
+            check(readExisting(gameFolder).contentEquals(expected)) {
+                "The game folder’s setup changed. Open Save again to review the replacement."
+            }
         }
-        replaceConfigText(File(gameFolder, CONFIG_FILE_NAME).toPath(), document.toString(2) + "\n")
     }
 }
 
-private fun replaceConfigText(target: Path, text: String) {
+private fun replaceConfigText(target: Path, text: String, beforeReplace: () -> Unit = {}) {
     val staged = Files.createTempFile(target.parent, ".enginehost-config-", ".tmp")
     try {
         staged.toFile().writeText(text)
+        beforeReplace()
         Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     } finally {
         runCatching { Files.deleteIfExists(staged) }

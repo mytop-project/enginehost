@@ -865,7 +865,7 @@ class ConfigEditorActivity : EnginehostActivity() {
     }
 
     /** Writes the setup off the main thread, then says where it went. */
-    private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean, expected: String?) {
+    private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean, expected: ByteArray?) {
         if (saving || folderPath != folder) return
         setSaving(true)
         Async.load(this, work = {
