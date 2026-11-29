@@ -59,6 +59,7 @@ object ScanController {
         val measured: Int = 0,
         /** Set when a walk ends; null while one is running or none has run. */
         val summary: GameScanner.Summary? = null,
+        val scanFailed: Boolean = false,
     )
 
     fun interface Observer {
@@ -101,12 +102,11 @@ object ScanController {
         val rootPath = root.path
         publish(State(Phase.SCANNING, rootPath))
         Thread {
-            val library = GameLibraryStore(app)
-            val active = GameScanner(EngineRegistryStore.rows(app), store = library)
-            synchronized(this) { scanner = active }
-            if (stopRequested) active.cancel()
-            var summary: GameScanner.Summary? = null
-            runCatching {
+            val scan = runCatching {
+                val library = GameLibraryStore(app)
+                val active = GameScanner(EngineRegistryStore.rows(app), store = library)
+                synchronized(this) { scanner = active }
+                if (stopRequested) active.cancel()
                 active.scan(
                     root,
                     object : GameScanner.Listener {
@@ -122,12 +122,14 @@ object ScanController {
                     },
                     full,
                 )
+                library
             }
-            summary = state.summary
+            scan.exceptionOrNull()?.let { android.util.Log.w("enginehost-scan", "Folder scan failed", it) }
+            val summary = state.summary
             // A stopped scan does not go on to measure sizes.
-            if (!stopRequested) runCatching { measure(library, rootPath, summary) }
+            if (!stopRequested) scan.getOrNull()?.let { library -> runCatching { measure(library, rootPath, summary) } }
             synchronized(this) { scanner = null }
-            publish(State(Phase.IDLE, rootPath, state.directoriesExamined, state.found, state.measured, summary))
+            publish(State(Phase.IDLE, rootPath, state.directoriesExamined, state.found, state.measured, summary, scan.isFailure))
         }.apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY + 1
