@@ -49,7 +49,9 @@ object TestingConfigRow {
                     }
                 }
                 .choice(R.string.testing_discard) {
-                    Async.load(activity, work = { runCatching { store.discard(folder) } }) {
+                    Async.load(activity, work = { store.discard(folder) }, failed = { error ->
+                        Toast.makeText(activity, ErrorText.of(activity, error, R.string.testing_discard_failed), Toast.LENGTH_LONG).show()
+                    }) {
                         Toast.makeText(activity, R.string.testing_discarded, Toast.LENGTH_LONG).show()
                         onChanged()
                     }

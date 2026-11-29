@@ -695,6 +695,7 @@
     <string name="testing_discard">Discard: use the working config</string>
     <string name="testing_kept">Kept as this game\'s setup in Enginehost.</string>
     <string name="testing_discarded">Testing configuration discarded.</string>
+    <string name="testing_discard_failed">Couldn\'t discard the testing configuration. Try again.</string>
     <string name="engine_version_missing">Engine version is empty. The game\'s files did not say which version of the engine made it. Type that version in Engine version.</string>
     <string name="engine_version_not_found">The game\'s files did not say which engine version made it. Type it in Engine version.</string>
     <string name="field_required">%1$s is required</string>

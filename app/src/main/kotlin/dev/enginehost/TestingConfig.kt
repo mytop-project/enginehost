@@ -41,7 +41,7 @@ class TestingConfigStore(private val directory: File) {
     }
 
     fun discard(gameFolder: File) {
-        file(gameFolder).delete()
+        java.nio.file.Files.deleteIfExists(file(gameFolder).toPath())
     }
 
     /**
