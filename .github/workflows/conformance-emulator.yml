@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: The channel to build and test (all, unstable, testing or stable; the branch started on for any other name)
+        description: The channel to build and test, or this-branch for the dispatch branch except develop
         type: choice
         options: [all, unstable, testing, stable, this-branch]
         default: all
@@ -51,9 +51,8 @@ concurrency:
 
 jobs:
   emulator:
-    # develop is not built on push; the nightly and by-hand runs start there (the default branch) and build the
-    # channels, so only a push to develop is skipped.
-    if: github.event_name != 'push' || github.ref != 'refs/heads/develop'
+    # Dispatching from develop can check the release channels, but cannot build develop itself.
+    if: github.ref != 'refs/heads/develop' || (github.event_name != 'push' && inputs.channel != 'this-branch')
     name: ${{ matrix.ref }}
     strategy:
       fail-fast: false
