@@ -60,6 +60,7 @@ object ScanController {
         /** Set when a walk ends; null while one is running or none has run. */
         val summary: GameScanner.Summary? = null,
         val scanFailed: Boolean = false,
+        val measurementStopped: Boolean = false,
     )
 
     fun interface Observer {
@@ -129,7 +130,11 @@ object ScanController {
             // A stopped scan does not go on to measure sizes.
             if (!stopRequested) scan.getOrNull()?.let { library -> runCatching { measure(library, rootPath, summary) } }
             synchronized(this) { scanner = null }
-            publish(State(Phase.IDLE, rootPath, state.directoriesExamined, state.found, state.measured, summary, scan.isFailure))
+            publish(state.copy(
+                phase = Phase.IDLE,
+                scanFailed = scan.isFailure,
+                measurementStopped = stopRequested && state.phase == Phase.MEASURING,
+            ))
         }.apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY + 1
@@ -148,13 +153,13 @@ object ScanController {
         var measured = 0
         val attempted = HashSet<String>()
         publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, 0, summary))
-        while (!stopRequested) {
+        measureFolders@ while (!stopRequested) {
             val batch = library.unmeasured(root, MEASURE_BATCH).filter { attempted.add(it) }
             if (batch.isEmpty()) break
             for (path in batch) {
-                if (stopRequested) return
+                if (stopRequested) break@measureFolders
                 val size = FolderSize.measure(File(path)) { stopRequested }
-                if (stopRequested) return
+                if (stopRequested) break@measureFolders
                 library.setSize(path, size)
                 measured++
                 if (measured % 5 == 0) publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))

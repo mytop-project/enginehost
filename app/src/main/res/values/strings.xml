@@ -90,6 +90,7 @@
     <string name="scan_running">Scanning… %1$d folders, %2$d games so far.</string>
     <string name="scan_failed">Couldn\'t finish scanning. Check that the folder is available, then rescan.</string>
     <string name="scan_measuring">Measuring sizes… %1$d done.</string>
+    <string name="scan_measurement_stopped">Found %1$d games. Stopped measuring sizes after %2$d. Rescan to finish.</string>
     <string name="scan_cancel">Stop</string>
     <string name="scan_finished">Done. %1$d folders, %2$d games.</string>
     <string name="scan_finished_unchanged">Done. %1$d folders, %2$d games, %3$d unchanged since the last scan.</string>
