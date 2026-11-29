@@ -56,6 +56,7 @@ object SaveBackups {
         onFile: (Int) -> Unit,
     ): Pair<File, Copied> {
         val base = SimpleDateFormat(STAMP, Locale.ROOT).format(Date(now))
+        requireOutsideSources(backups, sources)
         Files.createDirectories(backups.toPath())
         val staging = Files.createTempDirectory(backups.toPath(), STAGING_PREFIX).toFile()
         try {
@@ -124,6 +125,7 @@ object SaveBackups {
         var target = File(destination, name)
         var suffix = 2
         while (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) target = File(destination, "$name ${suffix++}")
+        requireOutsideSources(target, sources)
         Files.createDirectory(target.toPath())
         var files = 0
         var skipped = 0
@@ -133,6 +135,13 @@ object SaveBackups {
             skipped += copied.skipped
         }
         return target to Copied(files, skipped)
+    }
+
+    private fun requireOutsideSources(target: File, sources: List<File>) {
+        val path = target.canonicalFile.toPath()
+        require(sources.none { path.startsWith(it.canonicalFile.toPath()) }) {
+            "Choose a destination outside the game's save folders."
+        }
     }
 
     /** Each source with the subfolder name it is kept under: its own name, made unique. */
