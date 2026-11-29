@@ -422,7 +422,15 @@ class PluginTrustActivity : EnginehostActivity() {
     private fun remove(plugin: InstalledPlugin, button: View) {
         // Removing deletes the bundle's whole tree: off the main thread.
         button.isEnabled = false
-        Async.load(this, work = { runCatching { PluginRegistry.uninstall(this@PluginTrustActivity, plugin) } }) { render() }
+        Async.load(this, work = { runCatching { PluginRegistry.uninstall(this, plugin) } }) { removed ->
+            if (removed.getOrDefault(false).not()) {
+                val message = removed.exceptionOrNull()?.let {
+                    ErrorText.of(this, it, R.string.plugin_remove_failed)
+                } ?: getString(R.string.plugin_remove_failed)
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+            render()
+        }
     }
 
     /** What a build is and who signed it, and Deny: one sheet instead of an inline block (#620 E5). */

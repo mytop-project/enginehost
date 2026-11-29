@@ -185,6 +185,7 @@
     <string name="updates_done">Updated %1$d, %2$d failed: %3$s</string>
     <string name="plugin_updates_load_failed">Couldn\'t read available plugin updates.</string>
     <string name="plugin_updates_load_retry">Try again</string>
+    <string name="plugin_remove_failed">Couldn\'t remove this plugin build.</string>
     <plurals name="updates_succeeded">
         <item quantity="one">Updated %d plugin.</item>
         <item quantity="other">Updated %d plugins.</item>
