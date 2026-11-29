@@ -35,6 +35,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     /** Engine families with an installed plugin, in the order their rows are shown. */
     private var engines: List<String> = emptyList()
+    private var engineFolderTarget: String? = null
 
     /**
      * Set while an app update is with the Android installer: ends the
@@ -46,6 +47,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        engineFolderTarget = savedInstanceState?.getString(STATE_ENGINE_FOLDER_TARGET)
         title = getString(R.string.settings_title)
         store = SaveLocationStore(this)
         browserStartStore = GameBrowserStartStore(this)
@@ -383,9 +385,17 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         super.onDestroy()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_ENGINE_FOLDER_TARGET, engineFolderTarget)
+    }
+
     @Deprecated("Uses the platform folder picker result API available at the app's minimum SDK")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        val engineTarget = if (requestCode == REQUEST_ENGINE_FOLDER) {
+            engineFolderTarget.also { engineFolderTarget = null }
+        } else null
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         // A voice archive is read once, now: it keeps no grant on the person's file.
@@ -404,8 +414,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             requestCode == REQUEST_BROWSER_START -> runCatching { browserStartStore.select(uri) }
                 .onSuccess { refresh() }
                 .onFailure { Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show() }
-            requestCode >= REQUEST_ENGINE_FOLDER -> {
-                val engine = engines.getOrNull(requestCode - REQUEST_ENGINE_FOLDER) ?: return
+            requestCode == REQUEST_ENGINE_FOLDER -> {
+                val engine = engineTarget ?: return
                 val folder = StorageFolder.absolutePath(uri)
                 if (folder == null) {
                     Toast.makeText(this, R.string.choose_shared_storage_folder, Toast.LENGTH_LONG).show()
@@ -570,12 +580,13 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     private fun showEngineSheet() {
         val sheet = Sheet(this).title(R.string.engine_save_elsewhere).message(R.string.engine_save_elsewhere_message)
-        engines.forEachIndexed { index, engine ->
+        engines.forEach { engine ->
             val override = store.overrideFor(engine)
             sheet.choice(EngineNames.family(engine), override?.path ?: getString(R.string.engine_save_uses_shared)) {
                 val actions = mutableListOf<Pair<String, () -> Unit>>(
                     getString(R.string.choose_folder) to {
-                        startActivityForResult(StorageFolder.pickerIntent(), REQUEST_ENGINE_FOLDER + index)
+                        engineFolderTarget = engine
+                        startActivityForResult(StorageFolder.pickerIntent(), REQUEST_ENGINE_FOLDER)
                     },
                 )
                 if (override != null) {
@@ -765,8 +776,8 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         const val EXTRA_APP_UPDATE = "dev.enginehost.settings.APP_UPDATE"
         private const val REQUEST_FOLDER = 30
         private const val REQUEST_BROWSER_START = 31
-        /** Per-engine folder picks: this plus the row's index in [engines]. */
         private const val REQUEST_ENGINE_FOLDER = 100
+        private const val STATE_ENGINE_FOLDER_TARGET = "engineFolderTarget"
         /** How long an app update may sit with the installer, this screen in front, before the button comes back. */
         private const val HAND_OVER_TIMEOUT_MS = 60_000L
 
