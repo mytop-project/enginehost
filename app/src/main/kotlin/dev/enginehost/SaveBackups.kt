@@ -94,7 +94,8 @@ object SaveBackups {
                 val takenAt = runCatching {
                     SimpleDateFormat(STAMP, Locale.ROOT).parse(folder.name.take(STAMP.length - 2))?.time
                 }.getOrNull() ?: return@mapNotNull null
-                Backup(folder, takenAt, sizeOf(folder.toPath()))
+                val bytes = sizeOf(folder.toPath()) ?: return@mapNotNull null
+                Backup(folder, takenAt, bytes)
             }
             .sortedByDescending { it.takenAt }
     }
@@ -212,16 +213,20 @@ object SaveBackups {
         return Copied(files, skipped)
     }
 
-    private fun sizeOf(root: Path): Long {
+    /** Null when the folder has no regular files. A zero-byte save still counts. */
+    private fun sizeOf(root: Path): Long? {
         var bytes = 0L
+        var hasFiles = false
         Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                if (attrs.isRegularFile) bytes += attrs.size()
+                if (attrs.isRegularFile) {
+                    hasFiles = true
+                    bytes += attrs.size()
+                }
                 return FileVisitResult.CONTINUE
             }
 
-            override fun visitFileFailed(file: Path, exc: IOException) = FileVisitResult.CONTINUE
         })
-        return bytes
+        return bytes.takeIf { hasFiles }
     }
 }
