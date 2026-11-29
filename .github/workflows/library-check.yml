@@ -51,6 +51,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository != 'mytop-project/enginehost' || github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout Enginehost (with submodules)
