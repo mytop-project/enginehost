@@ -39,8 +39,10 @@ object SaveBackups {
 
     private const val BACKUPS = "save-backups"
     private const val STAMP = "yyyy-MM-dd'T'HH-mm-ss"
+    private const val STAMP_WIDTH = 19
     private const val STAGING_PREFIX = ".save-backup-"
     private const val PARTIAL_SUFFIX = "-partial"
+    private val backupName = Regex("""(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})(?:-\d+)?(?:-partial)?""")
 
     /**
      * [gameFolder]'s backups under [root] (the save location's root, beside its `saves`):
@@ -96,16 +98,18 @@ object SaveBackups {
     fun list(backups: File): List<Backup> {
         if (Files.notExists(backups.toPath())) return emptyList()
         val folders = backups.listFiles() ?: throw IOException("Cannot list the save backup folder")
+        val timestamp = SimpleDateFormat(STAMP, Locale.ROOT).apply { isLenient = false }
         return folders
             .filter { !it.name.startsWith(STAGING_PREFIX) && it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
             .mapNotNull { folder ->
-                val takenAt = runCatching {
-                    SimpleDateFormat(STAMP, Locale.ROOT).parse(folder.name.take(STAMP.length - 2))?.time
-                }.getOrNull() ?: return@mapNotNull null
+                val stamp = backupName.matchEntire(folder.name)?.groupValues?.get(1) ?: return@mapNotNull null
+                val takenAt = runCatching { timestamp.parse(stamp)?.time }.getOrNull() ?: return@mapNotNull null
                 val bytes = sizeOf(folder.toPath()) ?: return@mapNotNull null
                 Backup(folder, takenAt, bytes)
             }
-            .sortedByDescending { it.takenAt }
+            .sortedWith(compareByDescending<Backup> { it.takenAt }.thenByDescending {
+                it.folder.name.removeSuffix(PARTIAL_SUFFIX).drop(STAMP_WIDTH).removePrefix("-").toIntOrNull() ?: 1
+            }.thenBy { it.folder.name })
     }
 
     /**
