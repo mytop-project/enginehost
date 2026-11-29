@@ -943,6 +943,9 @@ class PluginCatalogActivity : EnginehostActivity() {
             // Counted the way Home counts them (PluginUpdateCheck.pending), so
             // the two screens cannot disagree about whether updates exist.
             outcomes to runCatching { updateCheck.pending().size }.getOrDefault(0)
+        }, failed = { error ->
+            refreshing = false
+            render(ErrorText.of(this, error, R.string.catalog_refresh_failed))
         }) { (outcomes, pending) ->
             refreshing = false
             lastOutcomes = outcomes
