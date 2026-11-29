@@ -139,19 +139,30 @@ object SaveBackups {
 
     /** Copies [sources] into a new folder named for the game inside [destination], for the person to keep elsewhere. */
     fun copyTo(sources: List<File>, destination: File, name: String, onFile: (Int) -> Unit = {}): Pair<File, Copied> {
-        var target = File(destination, name)
-        var suffix = 2
-        while (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) target = File(destination, "$name ${suffix++}")
-        requireOutsideSources(target, sources)
-        Files.createDirectory(target.toPath())
-        var files = 0
-        var skipped = 0
-        for ((source, sub) in named(sources)) {
-            val copied = copyTree(source, File(target, sub)) { onFile(files + it) }
-            files += copied.files
-            skipped += copied.skipped
+        requireOutsideSources(destination, sources)
+        val staging = Files.createTempDirectory(destination.toPath(), ".save-export-").toFile()
+        try {
+            var files = 0
+            var skipped = 0
+            for ((source, sub) in named(sources)) {
+                val copied = copyTree(source, File(staging, sub)) { onFile(files + it) }
+                files += copied.files
+                skipped += copied.skipped
+            }
+            if (files == 0) throw NoSavesCopied(skipped)
+            val target = synchronized(this) {
+                var candidate = File(destination, name)
+                var suffix = 2
+                while (Files.exists(candidate.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    candidate = File(destination, "$name ${suffix++}")
+                }
+                requireOutsideSources(candidate, sources)
+                Files.move(staging.toPath(), candidate.toPath()).toFile()
+            }
+            return target to Copied(files, skipped)
+        } finally {
+            staging.deleteRecursively()
         }
-        return target to Copied(files, skipped)
     }
 
     private fun requireOutsideSources(target: File, sources: List<File>) {

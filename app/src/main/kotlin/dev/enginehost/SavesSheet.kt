@@ -55,7 +55,7 @@ class SavesSheet(
                 if (error.skipped == 0) R.string.saves_none_to_back_up else R.string.saves_backup_unreadable,
             )
         }
-        activity.resources.getQuantityString(R.plurals.saves_backed_up, copied.files, copied.files) + skippedNote(copied)
+        activity.resources.getQuantityString(R.plurals.saves_backed_up, copied.files, copied.files) + skippedNote(copied.skipped)
     }
 
     /** The backups, newest first, read off the main thread; picking one asks before anything changes. */
@@ -108,7 +108,7 @@ class SavesSheet(
                     } else {
                         activity.resources.getQuantityString(R.plurals.saves_restored, copied.files, copied.files)
                     }
-                    result + skippedNote(copied)
+                    result + skippedNote(copied.skipped)
                 }
             }
             .choice(android.R.string.cancel) {}
@@ -129,13 +129,12 @@ class SavesSheet(
             }
             run(R.string.saves_copying, R.string.saves_export_failed) { count ->
                 val name = activity.getString(R.string.saves_copy_folder, game.name)
-                val (target, copied) = SaveBackups.copyTo(saves.sources, destination, name, count)
-                val result = if (copied.files == 0) {
-                    activity.getString(R.string.saves_none_exported)
-                } else {
-                    activity.getString(R.string.saves_copied, target.absolutePath)
+                val (target, copied) = try {
+                    SaveBackups.copyTo(saves.sources, destination, name, count)
+                } catch (error: SaveBackups.NoSavesCopied) {
+                    return@run activity.getString(R.string.saves_none_exported) + skippedNote(error.skipped)
                 }
-                result + skippedNote(copied)
+                activity.getString(R.string.saves_copied, target.absolutePath) + skippedNote(copied.skipped)
             }
         }
         launcher.launch(StorageFolder.pickerIntent())
@@ -168,8 +167,8 @@ class SavesSheet(
         }
     }
 
-    private fun skippedNote(copied: SaveBackups.Copied): String =
-        if (copied.skipped == 0) "" else "\n" + activity.resources.getQuantityString(R.plurals.saves_skipped, copied.skipped, copied.skipped)
+    private fun skippedNote(skipped: Int): String =
+        if (skipped == 0) "" else "\n" + activity.resources.getQuantityString(R.plurals.saves_skipped, skipped, skipped)
 
     private companion object {
         val activeOperations = ConcurrentHashMap.newKeySet<java.nio.file.Path>()
