@@ -77,13 +77,21 @@ class SavesSheet(
 
     /** The backups, newest first, read off the main thread; picking one asks before anything changes. */
     private fun chooseBackup(backups: File) {
+        val loading = Sheet(activity).title(R.string.saves_restore)
+            .message(R.string.saves_list_loading)
+            .choice(R.string.close) {}
+            .show()
         Async.load(activity, work = { SaveBackups.list(backups) }, failed = {
+            if (!loading.isShowing) return@load
+            loading.dismiss()
             Sheet(activity).title(R.string.saves_restore)
                 .message(R.string.saves_list_failed)
                 .choice(android.R.string.cancel) {}
                 .choice(R.string.saves_list_retry) { chooseBackup(backups) }
                 .show()
         }) { list ->
+            if (!loading.isShowing) return@load
+            loading.dismiss()
             if (list.isEmpty()) {
                 val sheet = Sheet(activity).title(R.string.saves_restore)
                 if (saves.sources.isEmpty()) {
