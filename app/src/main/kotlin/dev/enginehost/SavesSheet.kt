@@ -170,27 +170,17 @@ class SavesSheet(
         launcher = activity.activityResultRegistry.register(key, ActivityResultContracts.StartActivityForResult()) { result ->
             launcher?.unregister()
             if (result.resultCode != Activity.RESULT_OK) return@register
-            val destination = result.data?.data?.let { StorageFolder.absolutePath(it) }
-            if (destination == null) {
-                Sheet(activity).title(R.string.saves_copy)
-                    .message(R.string.choose_shared_storage_folder)
-                    .choice(R.string.saves_choose_another_folder) { pickDestination() }
-                    .choice(android.R.string.cancel) {}
-                    .show()
-                return@register
-            }
-            run(R.string.saves_copying, R.string.saves_export_result, R.string.saves_export_failed) { count ->
-                val name = activity.getString(R.string.saves_copy_folder, game.name)
-                val (target, copied) = try {
-                    SaveBackups.copyTo(saves.sources, destination, name, count)
-                } catch (error: SaveBackups.NoSavesCopied) {
-                    return@run activity.getString(R.string.saves_none_exported) + skippedNote(error.skipped)
+            val uri = result.data?.data
+            Async.load(activity, work = { uri?.let { StorageFolder.absolutePath(it) } }) { destination ->
+                if (destination != null) {
+                    exportTo(destination)
+                } else {
+                    Sheet(activity).title(R.string.saves_copy)
+                        .message(R.string.choose_shared_storage_folder)
+                        .choice(R.string.saves_choose_another_folder) { pickDestination() }
+                        .choice(android.R.string.cancel) {}
+                        .show()
                 }
-                val summary = activity.resources.getQuantityString(
-                    R.plurals.saves_copied, copied.files, copied.files, target.absolutePath,
-                )
-                val partial = if (copied.skipped > 0) activity.getString(R.string.saves_export_incomplete) + "\n" else ""
-                partial + summary + skippedNote(copied.skipped)
             }
         }
         try {
@@ -201,6 +191,21 @@ class SavesSheet(
             Toast.makeText(activity, R.string.saves_folder_picker_unavailable, Toast.LENGTH_LONG).show()
         }
     }
+
+    private fun exportTo(destination: File) =
+        run(R.string.saves_copying, R.string.saves_export_result, R.string.saves_export_failed) { count ->
+            val name = activity.getString(R.string.saves_copy_folder, game.name)
+            val (target, copied) = try {
+                SaveBackups.copyTo(saves.sources, destination, name, count)
+            } catch (error: SaveBackups.NoSavesCopied) {
+                return@run activity.getString(R.string.saves_none_exported) + skippedNote(error.skipped)
+            }
+            val summary = activity.resources.getQuantityString(
+                R.plurals.saves_copied, copied.files, copied.files, target.absolutePath,
+            )
+            val partial = if (copied.skipped > 0) activity.getString(R.string.saves_export_incomplete) + "\n" else ""
+            partial + summary + skippedNote(copied.skipped)
+        }
 
     /** Runs [work] off the main thread under a sheet that counts the files done, then says what happened. */
     private fun run(
