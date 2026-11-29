@@ -400,20 +400,23 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun reinstall(plugin: InstalledPlugin, replacement: AvailablePlugin, button: Button) {
         if (updating) return
-        UnsandboxedWarning.beforeInstall(this, listOf(replacement), proceed = {
+        UnsandboxedWarning.beforeInstall(this, listOf(replacement), proceed = proceed@{
+            if (updating) return@proceed
             updating = true
             button.isEnabled = false
             button.setText(R.string.reinstalling)
             Async.load(this, work = {
                 runCatching {
                     PluginInstaller.installQuietly(this, replacement)
-                    PluginRegistry.uninstall(this, plugin)
+                    runCatching { PluginRegistry.uninstall(this, plugin) }.getOrDefault(false)
                 }
             }) { result ->
                 updating = false
-                result.exceptionOrNull()?.let {
-                    Toast.makeText(this, ErrorText.of(this, it, R.string.core_install_failed), Toast.LENGTH_LONG).show()
-                }
+                val message = result.fold(
+                    onSuccess = { removed -> if (removed) null else getString(R.string.plugin_replacement_cleanup_failed) },
+                    onFailure = { ErrorText.of(this, it, R.string.core_install_failed) },
+                )
+                if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 render()
             }
         }, cancel = {})
