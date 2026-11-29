@@ -455,7 +455,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                     .title(R.string.move_saves_title)
                     .message(getString(R.string.move_saves_message, oldSaves.absolutePath, destination.absolutePath))
                     .choice(R.string.migrate) { migrate(oldSaves, destination) }
-                    .choice(R.string.not_now) {}
+                    .choice(R.string.leave_saves_in_place) {}
                     .onDismiss { if (movePrompt === prompt) movePrompt = null }
                     .show()
                 movePrompt = prompt
@@ -474,7 +474,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         if (!migrating.compareAndSet(false, true)) return
         val count = layoutInflater.inflate(R.layout.item_hint, null) as TextView
         count.text = getString(R.string.migration_progress, 0)
-        val sheet = Sheet(this).title(R.string.move_saves_title).content(count).show()
+        val sheet = Sheet(this).title(R.string.moving_saves_title).content(count).show()
         Async.load(applicationContext, work = {
             runCatching {
                 check(store.saveRoot().canonicalFile == destination) { getString(R.string.migration_destination_changed) }
@@ -507,7 +507,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         val acknowledge: () -> Unit = {
             if (pendingMoveError == message) pendingMoveError = null
         }
-        moveErrorSheet = Sheet(this).title(R.string.move_saves_title)
+        moveErrorSheet = Sheet(this).title(R.string.save_move_result_title)
             .message(message)
             .choice(R.string.ok, pick = acknowledge)
             .onCancel(acknowledge)

@@ -520,8 +520,11 @@
     <string name="use_android_default">Android default</string>
     <string name="android_default">Android default</string>
     <string name="move_saves_title">Move existing saves?</string>
-    <string name="move_saves_message">After each copy is verified, Enginehost removes the original file.\n\nFrom %1$s\n\nTo %2$s</string>
+    <string name="move_saves_message">The new shared save folder is already active. Choose Move to copy existing saves there and remove each original after its copy is verified. Choose Leave saves in place to keep the existing files where they are.\n\nFrom %1$s\n\nTo %2$s</string>
     <string name="migrate">Move</string>
+    <string name="leave_saves_in_place">Leave saves in place</string>
+    <string name="moving_saves_title">Moving saves</string>
+    <string name="save_move_result_title">Save move result</string>
     <string name="not_now">Not now</string>
     <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>
     <string name="migration_failed">Couldn\'t move the saves: %1$s</string>
