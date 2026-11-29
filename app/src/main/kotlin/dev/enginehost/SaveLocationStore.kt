@@ -246,10 +246,10 @@ class SaveLocationStore(context: Context) {
             val path = runCatching { gameFolder.canonicalPath }.getOrDefault(gameFolder.absolutePath)
             val digest = java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray())
                 .take(4).joinToString("") { "%02x".format(it) }
-            return File(File(root, SYNCED_SAVES), SaveFolders.sanitize(gameFolder.name) + "-" + digest)
+            return File(syncedRootIn(root), SaveFolders.sanitize(gameFolder.name) + "-" + digest)
         }
 
-        private const val SYNCED_SAVES = "synced-saves"
+        internal fun syncedRootIn(root: File): File = File(root, "synced-saves")
 
         /** The folder [saveFolderFor] makes usable beneath [root], only located: nothing is created. */
         fun locateSaveFolder(root: File, config: EngineConfig): File {

@@ -491,8 +491,10 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 check(source.canonicalFile == source) { getString(R.string.migration_source_changed) }
                 val sourcePath = source.toPath()
                 val overlapsEngineFolder = store.overrides().values.any { root ->
-                    val enginePath = File(root, "saves").canonicalFile.toPath()
-                    enginePath.startsWith(sourcePath) || sourcePath.startsWith(enginePath)
+                    listOf(File(root, "saves"), SaveLocationStore.syncedRootIn(root)).any { folder ->
+                        val enginePath = folder.canonicalFile.toPath()
+                        enginePath.startsWith(sourcePath) || sourcePath.startsWith(enginePath)
+                    }
                 }
                 check(!overlapsEngineFolder) { getString(R.string.migration_engine_folder_overlap) }
                 store.migrate(source, destination) { done ->
