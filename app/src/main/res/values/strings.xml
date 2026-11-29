@@ -520,7 +520,7 @@
     <string name="use_android_default">Android default</string>
     <string name="android_default">Android default</string>
     <string name="move_saves_title">Move existing saves?</string>
-    <string name="move_saves_message">Copies saves to the new folder and removes the originals once each copy is verified.</string>
+    <string name="move_saves_message">After each copy is verified, Enginehost removes the original file.\n\nFrom %1$s\n\nTo %2$s</string>
     <string name="migrate">Move</string>
     <string name="not_now">Not now</string>
     <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>

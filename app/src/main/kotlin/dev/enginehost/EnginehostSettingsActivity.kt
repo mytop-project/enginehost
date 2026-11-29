@@ -425,7 +425,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
             if (destination != null) {
                 Sheet(this)
                     .title(R.string.move_saves_title)
-                    .message(R.string.move_saves_message)
+                    .message(getString(R.string.move_saves_message, oldSaves.absolutePath, destination.absolutePath))
                     .choice(R.string.migrate) { migrate(oldSaves, destination) }
                     .choice(R.string.not_now) {}
                     .show()
