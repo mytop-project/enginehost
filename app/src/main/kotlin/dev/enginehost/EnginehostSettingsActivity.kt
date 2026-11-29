@@ -74,10 +74,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     /** Where saves go, and where the game browser starts. */
     private fun wireStorageRows() {
         findViewById<View>(R.id.saveRootRow).setOnClickListener {
-            if (migrating.get()) {
-                Toast.makeText(this, R.string.migration_running, Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
+            if (saveMoveInProgress()) return@setOnClickListener
             choose(
                 R.string.settings_save_folder,
                 listOf(
@@ -416,6 +413,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 .onFailure { Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show() }
             requestCode == REQUEST_ENGINE_FOLDER -> {
                 val engine = engineTarget ?: return
+                if (saveMoveInProgress()) return
                 val folder = StorageFolder.absolutePath(uri)
                 if (folder == null) {
                     Toast.makeText(this, R.string.choose_shared_storage_folder, Toast.LENGTH_LONG).show()
@@ -430,11 +428,14 @@ class EnginehostSettingsActivity : EnginehostActivity() {
 
     private var movePrompt: android.app.Dialog? = null
 
+    private fun saveMoveInProgress(): Boolean {
+        if (!migrating.get()) return false
+        Toast.makeText(this, R.string.migration_running, Toast.LENGTH_LONG).show()
+        return true
+    }
+
     private fun changeRoot(newRoot: File) {
-        if (migrating.get()) {
-            Toast.makeText(this, R.string.migration_running, Toast.LENGTH_LONG).show()
-            return
-        }
+        if (saveMoveInProgress()) return
         val oldSaves = runCatching { store.saveRoot() }.getOrNull()
         runCatching { store.selectRoot(newRoot) }.onFailure {
             Toast.makeText(this, ErrorText.of(this, it, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
@@ -478,6 +479,12 @@ class EnginehostSettingsActivity : EnginehostActivity() {
         Async.load(applicationContext, work = {
             runCatching {
                 check(store.saveRoot().canonicalFile == destination) { getString(R.string.migration_destination_changed) }
+                val sourcePath = source.canonicalFile.toPath()
+                val overlapsEngineFolder = store.overrides().values.any { root ->
+                    val enginePath = File(root, "saves").canonicalFile.toPath()
+                    enginePath.startsWith(sourcePath) || sourcePath.startsWith(enginePath)
+                }
+                check(!overlapsEngineFolder) { getString(R.string.migration_engine_folder_overlap) }
                 store.migrate(source, destination) { done ->
                     if (done % PROGRESS_EVERY == 0) Async.onMain(this) { count.text = getString(R.string.migration_progress, done) }
                 }
@@ -582,18 +589,21 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     }
 
     private fun showEngineSheet() {
+        if (saveMoveInProgress()) return
         val sheet = Sheet(this).title(R.string.engine_save_elsewhere).message(R.string.engine_save_elsewhere_message)
         engines.forEach { engine ->
             val override = store.overrideFor(engine)
             sheet.choice(EngineNames.family(engine), override?.path ?: getString(R.string.engine_save_uses_shared)) {
                 val actions = mutableListOf<Pair<String, () -> Unit>>(
-                    getString(R.string.choose_folder) to {
+                    getString(R.string.choose_folder) to pick@{
+                        if (saveMoveInProgress()) return@pick
                         engineFolderTarget = engine
                         startActivityForResult(StorageFolder.pickerIntent(), REQUEST_ENGINE_FOLDER)
                     },
                 )
                 if (override != null) {
-                    actions += getString(R.string.use_shared_save_folder) to {
+                    actions += getString(R.string.use_shared_save_folder) to clear@{
+                        if (saveMoveInProgress()) return@clear
                         store.clearOverride(engine)
                         refresh()
                     }
