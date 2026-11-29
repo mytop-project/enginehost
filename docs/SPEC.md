@@ -611,7 +611,8 @@ off the main thread after the page itself (`GameSectionsLoader`, drawn by
   - **Back up now** copies the save folders into a new folder named for the moment,
     under `<save location>/save-backups/<game>-<digest>/`. It never writes into a backup
     that exists. New backup names use UTC and carry a `Z` marker. Older names without
-    that marker are read as local time.
+    that marker are read as local time, with UTC as a fallback if a time-zone change
+    puts the old timestamp in a daylight-saving gap.
   - **Restore a backup** lists them newest first with their sizes. It asks first, backs
     the current saves up, then copies the backup's files over them. Saves the backup
     doesn't have are kept, and nothing is deleted.

@@ -119,7 +119,10 @@ object SaveBackups {
                 val name = backupName.matchEntire(folder.name) ?: return@mapNotNull null
                 val stamp = name.groupValues[1]
                 val timestamp = if (name.groupValues[2] == "Z") utcTimestamp else localTimestamp
-                val takenAt = runCatching { timestamp.parse(stamp)?.time }.getOrNull() ?: return@mapNotNull null
+                val takenAt = runCatching { timestamp.parse(stamp)?.time }.getOrNull()
+                    // In a different time zone the old local time can fall in a daylight-saving gap.
+                    ?: runCatching { utcTimestamp.parse(stamp)?.time }.getOrNull()
+                    ?: return@mapNotNull null
                 val bytes = try {
                     sizeOf(folder.toPath()) ?: return@mapNotNull null
                 } catch (_: IOException) {
