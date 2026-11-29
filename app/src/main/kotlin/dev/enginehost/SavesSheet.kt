@@ -108,17 +108,22 @@ class SavesSheet(
                 Toast.makeText(activity, R.string.choose_shared_storage_folder, Toast.LENGTH_LONG).show()
                 return@register
             }
-            run(R.string.saves_copying) { count ->
+            run(R.string.saves_copying, R.string.saves_export_failed) { count ->
                 val name = activity.getString(R.string.saves_copy_folder, game.name)
                 val (target, copied) = SaveBackups.copyTo(saves.sources, destination, name, count)
-                activity.getString(R.string.saves_copied, target.absolutePath) + skippedNote(copied)
+                val result = if (copied.files == 0) {
+                    activity.getString(R.string.saves_none_exported)
+                } else {
+                    activity.getString(R.string.saves_copied, target.absolutePath)
+                }
+                result + skippedNote(copied)
             }
         }
         launcher.launch(StorageFolder.pickerIntent())
     }
 
     /** Runs [work] off the main thread under a sheet that counts the files done, then says what happened. */
-    private fun run(title: Int, work: ((Int) -> Unit) -> String) {
+    private fun run(title: Int, failure: Int = R.string.saves_failed, work: ((Int) -> Unit) -> String) {
         if (!activeOperations.add(operationKey)) {
             Toast.makeText(activity, R.string.saves_operation_running, Toast.LENGTH_LONG).show()
             return
@@ -131,7 +136,7 @@ class SavesSheet(
                     work { files ->
                         Async.onMain(activity) { counter.text = activity.resources.getQuantityString(R.plurals.saves_files_done, files, files) }
                     }
-                }.getOrElse { ErrorText.of(activity, it, R.string.saves_failed) }
+                }.getOrElse { ErrorText.of(activity, it, failure) }
             } finally {
                 activeOperations.remove(operationKey)
             }

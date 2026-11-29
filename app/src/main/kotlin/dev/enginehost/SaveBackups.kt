@@ -123,8 +123,8 @@ object SaveBackups {
     fun copyTo(sources: List<File>, destination: File, name: String, onFile: (Int) -> Unit = {}): Pair<File, Copied> {
         var target = File(destination, name)
         var suffix = 2
-        while (target.exists()) target = File(destination, "$name ${suffix++}")
-        if (!target.mkdirs()) throw IOException("Could not make $target")
+        while (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) target = File(destination, "$name ${suffix++}")
+        Files.createDirectory(target.toPath())
         var files = 0
         var skipped = 0
         for ((source, sub) in named(sources)) {
