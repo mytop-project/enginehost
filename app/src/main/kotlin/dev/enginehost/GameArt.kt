@@ -41,6 +41,8 @@ object GameArt {
 
     /** Games with no picture, so a row does not look again on every bind. */
     private val none = LruCache<String, Boolean>(4096)
+    private val cacheLock = Any()
+    private var artRevision = 0L
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "enginehost-art").apply { isDaemon = true } }
 
@@ -71,13 +73,17 @@ object GameArt {
             // A fast scroll queues a job per row passed; a view that shows another game by the time
             // its job runs needs nothing read for this one (mytop-project/tracker#768).
             if (view.tag != key) return@execute
+            val revision = synchronized(cacheLock) { artRevision }
             val thumb = runCatching { thumbnail(context, row) }.getOrNull()
-            if (thumb == null) {
-                none.put(key, true)
-                return@execute
+            synchronized(cacheLock) {
+                if (revision != artRevision) return@execute
+                if (thumb == null) none.put(key, true) else memory.put(key, thumb)
             }
-            memory.put(key, thumb)
-            view.post { if (view.tag == key) view.setImageBitmap(thumb) }
+            if (thumb != null) view.post {
+                if (view.tag == key && synchronized(cacheLock) { revision == artRevision }) {
+                    view.setImageBitmap(thumb)
+                }
+            }
         }
     }
 
@@ -109,8 +115,11 @@ object GameArt {
     fun hasChosen(context: Context, gameFolder: File): Boolean = chosenFile(context, gameFolder).isFile
 
     private fun forget(gameFolder: File) {
-        memory.remove(gameFolder.path)
-        none.remove(gameFolder.path)
+        synchronized(cacheLock) {
+            artRevision++
+            memory.remove(gameFolder.path)
+            none.remove(gameFolder.path)
+        }
     }
 
     private fun thumbnail(context: Context, row: GameRow): Bitmap? {
