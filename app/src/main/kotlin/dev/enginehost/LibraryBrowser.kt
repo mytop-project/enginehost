@@ -206,6 +206,9 @@ class LibraryBrowser(
                     summary.text = ErrorText.of(activity, error, message)
                     retryLoad.visibility = View.VISIBLE
                     retryLoad.isEnabled = true
+                    if (!hasRows && !grid.isInTouchMode && (grid.hasFocus() || activity.currentFocus == null)) {
+                        retryLoad.requestFocus()
+                    }
                 }
             }
         }
