@@ -199,7 +199,10 @@ class SavesSheet(
         } catch (error: RuntimeException) {
             launcher.unregister()
             if (error !is ActivityNotFoundException && error !is SecurityException) throw error
-            Toast.makeText(activity, R.string.saves_folder_picker_unavailable, Toast.LENGTH_LONG).show()
+            Sheet(activity).warning().title(R.string.saves_copy)
+                .message(R.string.saves_folder_picker_unavailable)
+                .choice(R.string.close) {}
+                .show()
         }
     }
 
