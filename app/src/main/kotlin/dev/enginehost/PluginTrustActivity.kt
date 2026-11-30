@@ -35,6 +35,7 @@ class PluginTrustActivity : EnginehostActivity() {
     private var updating = false
     private var confirmingUpdate = false
     private var updatesFocused = false
+    private var focusUpdatesAfterFailure = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -237,7 +238,10 @@ class PluginTrustActivity : EnginehostActivity() {
     private fun showUpdates(pending: List<AvailablePlugin>, installed: List<InstalledPlugin>) {
         updatesPanel.removeAllViews()
         updatesPanel.visibility = if (pending.isEmpty()) View.GONE else View.VISIBLE
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) {
+            focusUpdatesAfterFailure = false
+            return
+        }
         val heading = layoutInflater.inflate(R.layout.item_group_heading, updatesPanel, false) as TextView
         heading.setText(R.string.updates_heading)
         updatesPanel.addView(heading)
@@ -273,8 +277,10 @@ class PluginTrustActivity : EnginehostActivity() {
         // Home's "N core updates" opens here for the updates, which sit under every installed card (about sixty after
         // Update all), so it read as the approvals list (BlueStacks rig, 2026-11-27, mytop-project/tracker#967). Focus
         // brings Update all into view, once: a redraw after installing does not pull the pad back.
-        if (all.isEnabled && intent.getBooleanExtra(EXTRA_UPDATES, false) && !updatesFocused) {
+        val focusOnOpen = intent.getBooleanExtra(EXTRA_UPDATES, false) && !updatesFocused
+        if (all.isEnabled && (focusOnOpen || focusUpdatesAfterFailure)) {
             updatesFocused = true
+            focusUpdatesAfterFailure = false
             all.requestFocus()
         }
     }
@@ -312,18 +318,27 @@ class PluginTrustActivity : EnginehostActivity() {
             }
         }, failed = { error ->
             updating = false
-            showPluginChangeFailure(ErrorText.of(this, error, R.string.core_install_failed))
-            render()
+            showUpdateFailureAndRefresh(ErrorText.of(this, error, R.string.core_install_failed))
         }) { failures ->
             updating = false
             if (failures.isNotEmpty()) {
-                showPluginChangeFailure(getString(R.string.updates_done, updates.size - failures.size, failures.size, failures.joinToString("\n")))
+                showUpdateFailureAndRefresh(getString(R.string.updates_done, updates.size - failures.size, failures.size, failures.joinToString("\n")))
             } else {
                 val message = resources.getQuantityString(R.plurals.updates_succeeded, updates.size, updates.size)
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                render()
             }
-            render()
         }
+    }
+
+    private fun showUpdateFailureAndRefresh(message: String) {
+        Sheet(this).message(message).choice(R.string.close) {}
+            .onDismiss {
+                if (!isFinishing && !isDestroyed) {
+                    focusUpdatesAfterFailure = true
+                    render()
+                }
+            }.show()
     }
 
     private fun showPluginChangeFailure(message: String) {
