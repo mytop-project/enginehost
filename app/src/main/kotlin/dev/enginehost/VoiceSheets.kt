@@ -8,6 +8,7 @@ import android.text.format.Formatter
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The sheets for the voices that read games aloud (docs/text-services.md, "Voices on the device"):
@@ -16,6 +17,23 @@ import java.io.File
  */
 class VoiceSheets(private val activity: Activity, private val changed: () -> Unit) {
     private val text = TextSettings(activity)
+
+    private fun installBusy(): Boolean {
+        if (!installing.get()) return false
+        Toast.makeText(activity, R.string.voices_install_in_progress, Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    private fun installVoice(sheet: android.app.Dialog, install: () -> VoiceModels.Installed) {
+        installing.set(true)
+        Async.load(activity, {
+            try {
+                runCatching(install)
+            } finally {
+                installing.set(false)
+            }
+        }) { result -> finish(sheet, result) }
+    }
 
     /** What the Voices row says. Background thread. */
     fun describe(): String {
@@ -64,30 +82,30 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     }
 
     private fun fetch(model: VoiceModels.Offered) {
+        if (installBusy()) return
         val status = activity.layoutInflater.inflate(R.layout.item_hint, null) as TextView
         status.text = activity.getString(R.string.voices_downloading, Formatter.formatShortFileSize(activity, 0), Formatter.formatShortFileSize(activity, model.bytes))
         val sheet = Sheet(activity).title(model.label).message(R.string.voices_install_continues).content(status).show()
         var shown = 0L
-        Async.load(activity, {
-            runCatching {
-                VoiceModels.download(activity.applicationContext, model) { bytes ->
-                    // A line a megabyte, not one a buffer.
-                    if (bytes - shown >= 1_000_000) {
-                        shown = bytes
-                        Async.onMain(activity) {
-                            status.text = activity.getString(
-                                R.string.voices_downloading,
-                                Formatter.formatShortFileSize(activity, bytes), Formatter.formatShortFileSize(activity, model.bytes),
-                            )
-                        }
+        installVoice(sheet) {
+            VoiceModels.download(activity.applicationContext, model) { bytes ->
+                // A line a megabyte, not one a buffer.
+                if (bytes - shown >= 1_000_000) {
+                    shown = bytes
+                    Async.onMain(activity) {
+                        status.text = activity.getString(
+                            R.string.voices_downloading,
+                            Formatter.formatShortFileSize(activity, bytes), Formatter.formatShortFileSize(activity, model.bytes),
+                        )
                     }
                 }
             }
-        }) { result -> finish(sheet, result) }
+        }
     }
 
     /** Asks the system picker for a voice archive; the answer comes to [supplied]. */
     private fun supply() {
+        if (installBusy()) return
         val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         runCatching { activity.startActivityForResult(pick, REQUEST_VOICE_FILE) }
             .onFailure { Toast.makeText(activity, R.string.voices_no_picker, Toast.LENGTH_LONG).show() }
@@ -95,19 +113,18 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
 
     /** The archive the person picked: installed like a download. */
     fun supplied(uri: Uri) {
+        if (installBusy()) return
         val status = activity.layoutInflater.inflate(R.layout.item_hint, null) as TextView
         status.setText(R.string.voices_unpacking)
         val sheet = Sheet(activity).title(R.string.voices_supply).message(R.string.voices_install_continues).content(status).show()
-        Async.load(activity, {
-            runCatching {
-                val name = runCatching {
-                    activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) c.getString(0) else null
-                    }
-                }.getOrNull()?.substringBefore('.')?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.voices_own)
-                VoiceModels.supply(activity.applicationContext, uri, name)
-            }
-        }) { result -> finish(sheet, result) }
+        installVoice(sheet) {
+            val name = runCatching {
+                activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull()?.substringBefore('.')?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.voices_own)
+            VoiceModels.supply(activity.applicationContext, uri, name)
+        }
     }
 
     private fun finish(sheet: android.app.Dialog, result: Result<VoiceModels.Installed>) {
@@ -206,6 +223,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     }
 
     companion object {
+        private val installing = AtomicBoolean()
         const val REQUEST_VOICE_FILE = 40
     }
 }

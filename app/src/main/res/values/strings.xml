@@ -355,6 +355,7 @@
     <string name="voices_no_picker">This device has no file picker.</string>
     <string name="voices_unpacking">Unpacking the voices…</string>
     <string name="voices_install_continues">You can close this window. Installation will continue.</string>
+    <string name="voices_install_in_progress">Wait for the current voice installation to finish.</string>
     <string name="voices_own">Your own voices</string>
     <string name="voices_ready">Reading aloud with %1$s</string>
     <string name="voices_failed">Couldn\'t add the voices. Try again.</string>
