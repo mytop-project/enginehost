@@ -41,6 +41,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
     /** The view held down by the A press in progress, released and pressed on its up edge. */
     private var pressing: View? = null
     private var pressingItem: Any? = null
+    private val heldButtons = mutableMapOf<Int, Int>()
 
     /**
      * The action this screen exists for, where the pad starts: Play on a
@@ -175,6 +176,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) {
+            heldButtons.clear()
             clearControllerPress()
             return
         }
@@ -207,6 +209,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!owns(keyCode)) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount == 0) heldButtons[keyCode] = event.deviceId
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A && event.repeatCount == 0) {
             clearControllerPress()
             pressing = selection()?.also { it.isPressed = true }
@@ -219,7 +222,11 @@ abstract class EnginehostActivity : AppCompatActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (!owns(keyCode)) return super.onKeyUp(keyCode, event)
+        val startedHere = heldButtons[keyCode] == event.deviceId
+        if (!startedHere) {
+            return if (owns(keyCode)) true else super.onKeyUp(keyCode, event)
+        }
+        heldButtons.remove(keyCode)
         if (keyCode in SECTION_BUTTONS) {
             if (!event.isCanceled) step(if (keyCode == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
             return true
@@ -236,7 +243,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_BUTTON_START -> START
             else -> "Y"
         }
-        hints().firstOrNull { it.button == button }?.press?.invoke()
+        if (!event.isCanceled) hints().firstOrNull { it.button == button }?.press?.invoke()
         return true
     }
 
