@@ -368,16 +368,43 @@ class MainActivity : EnginehostActivity() {
         }
     }
 
-    /** Games added by hand have no scan behind them; read each folder once, off the main thread, and redraw. */
-    private fun classifyWaitingGames(syncDroidtop: Boolean = true, after: String? = null) {
+    private var classifyingGames = false
+    private var classificationQueued = false
+    private var classificationSyncQueued = false
+
+    /** Coalesce library notifications into one follow-up sweep after the active sweep. */
+    private fun classifyWaitingGames(syncDroidtop: Boolean = true) {
+        if (classifyingGames) {
+            classificationQueued = true
+            classificationSyncQueued = classificationSyncQueued || syncDroidtop
+            return
+        }
+        classifyingGames = true
+        classifyBatch(syncDroidtop, after = null)
+    }
+
+    private fun classifyBatch(syncDroidtop: Boolean, after: String?) {
         Async.load(this, work = {
             // droidtop's engine games first (mytop-project/tracker#547), so they are classified with the rest.
             if (syncDroidtop) runCatching { DroidtopLibrary.syncIfDue(applicationContext) }
             LibraryClassifier.classifyPending(applicationContext, after)
+        }, failed = { error ->
+            android.util.Log.w("Enginehost", "Could not classify pending games", error)
+            finishClassification()
         }) { pass ->
             if (pass.changed) browser.reload()
-            pass.nextAfter?.let { classifyWaitingGames(syncDroidtop = false, after = it) }
+            val next = pass.nextAfter
+            if (next == null) finishClassification() else classifyBatch(syncDroidtop = false, after = next)
         }
+    }
+
+    private fun finishClassification() {
+        classifyingGames = false
+        if (!classificationQueued) return
+        val sync = classificationSyncQueued
+        classificationQueued = false
+        classificationSyncQueued = false
+        classifyWaitingGames(sync)
     }
 
     @Deprecated("Uses the platform folder picker result API available at the app's minimum SDK")
