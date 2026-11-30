@@ -40,6 +40,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
 
     /** The view held down by the A press in progress, released and pressed on its up edge. */
     private var pressing: View? = null
+    private var pressingItem: Any? = null
 
     /**
      * The action this screen exists for, where the pad starts: Play on a
@@ -205,6 +206,10 @@ abstract class EnginehostActivity : AppCompatActivity() {
         if (!owns(keyCode)) return super.onKeyDown(keyCode, event)
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A && event.repeatCount == 0) {
             pressing = selection()?.also { it.isPressed = true }
+            pressingItem = (pressing as? AdapterView<*>)?.let { target ->
+                if (!target.isFocused) target.requestFocusFromTouch()
+                selectedItemKey(target)
+            }
         }
         return true
     }
@@ -217,9 +222,11 @@ abstract class EnginehostActivity : AppCompatActivity() {
         }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             val target = pressing
+            val item = pressingItem
             pressing = null
+            pressingItem = null
             target?.isPressed = false
-            if (target != null && !event.isCanceled) press(target)
+            if (target != null && !event.isCanceled) press(target, item)
             return true
         }
         val button = when (keyCode) {
@@ -242,18 +249,21 @@ abstract class EnginehostActivity : AppCompatActivity() {
         return if (window.decorView.isInTouchMode) primaryAction() ?: focused else focused ?: primaryAction()
     }
 
+    private fun selectedItemKey(target: AdapterView<*>): Any? =
+        target.selectedItem?.let { item -> if (item is GameRow) item.path else item }
+
     /**
      * Shows [target] as the selection (leaving touch mode) and presses it.
      * A focused list or grid holds focus itself and selects a row inside, so
      * A presses that row: performClick on the list did nothing, and A on the
      * library grid opened no game (review, 2026-10-16).
      */
-    private fun press(target: View) {
+    private fun press(target: View, item: Any?) {
         if (!target.isShown || !target.isEnabled) return
         if (!target.isFocused) target.requestFocusFromTouch()
         if (target is AdapterView<*>) {
             val position = target.selectedItemPosition
-            if (position != AdapterView.INVALID_POSITION) {
+            if (position != AdapterView.INVALID_POSITION && item != null && item == selectedItemKey(target)) {
                 target.performItemClick(target.selectedView, position, target.getItemIdAtPosition(position))
             }
             return
