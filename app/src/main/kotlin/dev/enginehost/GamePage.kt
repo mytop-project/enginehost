@@ -306,7 +306,7 @@ class GamePage(
                 if (chosenPicture) choice(R.string.action_own_picture) { ownPicture(game) }
             }
             .choice(R.string.action_report) { activity.startActivity(ProblemReportActivity.intent(activity, game)) }
-            .choice(R.string.action_remove, Sheet.Tone.DANGER) { confirmRemove() }
+            .choice(R.string.action_remove, Sheet.Tone.DANGER) { confirmRemove(game) }
             .show()
     }
 
@@ -360,8 +360,7 @@ class GamePage(
         GameRunner.run(activity, game)
     }
 
-    private fun confirmRemove() {
-        val game = folder ?: return
+    private fun confirmRemove(game: File) {
         Sheet(activity)
             .title(R.string.remove_game_title)
             .message(R.string.remove_game_message)
@@ -369,7 +368,9 @@ class GamePage(
                 val library = GameLibraryStore(activity.applicationContext)
                 Async.load(activity, work = { library.forget(game) }, failed = { error ->
                     Toast.makeText(activity, ErrorText.of(activity, error, R.string.library_remove_failed), Toast.LENGTH_LONG).show()
-                }) { if (folder == game) onRemoved() }
+                }) {
+                    if (folder == game) onRemoved() else onLibraryChanged()
+                }
             }
             .show()
     }
