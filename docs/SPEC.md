@@ -752,6 +752,7 @@ If reading the saved catalog also fails, the screen shows that error alongside t
 
 While the catalog refreshes, cached release cards remain visible and their install actions wait for the refresh to finish.
 If an install fails after its release card has been rebuilt, the current card clears its installing state and can be retried when the refresh finishes.
+If refresh starts while an install confirmation is open, confirming it asks the user to choose the core again from the refreshed catalog.
 
 After the catalog's cards, when the chosen channel offers two or more cores that are not
 installed, "Install all (N)" installs each one's newest build through the same path as its

@@ -46,6 +46,7 @@ class PluginCatalogActivity : EnginehostActivity() {
     private lateinit var quickAddEmpty: TextView
 
     private var refreshing = false
+    private var refreshGeneration = 0
     private var autoAttempted = false
     /** Whether this visit has already tried refreshing the catalog. */
     private var automaticRefreshAttempted = false
@@ -594,6 +595,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             PluginInstaller.install(
                 this,
                 nextToInstall,
+                startError = installStartCheck(),
                 onStarted = {
                     installing += nextToInstall.bundleId
                     statusText.setText(R.string.installing)
@@ -601,11 +603,11 @@ class PluginCatalogActivity : EnginehostActivity() {
                 },
                 onError = { message ->
                     installing.remove(nextToInstall.bundleId)
-                    statusText.text = message
+                    if (!refreshing) statusText.text = message
                     renderReleases()
                     toast(message)
                 },
-                onStatus = { status -> Async.onMain(this) { statusText.text = status.text } },
+                onStatus = { status -> Async.onMain(this) { if (!refreshing) statusText.text = status.text } },
             )
         } else if (
             autoInstall && requestedConfig != null &&
@@ -787,6 +789,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                     PluginInstaller.install(
                         this@PluginCatalogActivity,
                         build,
+                        startError = installStartCheck(),
                         onStarted = { installing += build.bundleId },
                         onError = { message ->
                             installing.remove(build.bundleId)
@@ -883,6 +886,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             PluginInstaller.install(
                 this@PluginCatalogActivity,
                 plugin,
+                startError = installStartCheck(),
                 onError = { message ->
                     Async.onMain(this@PluginCatalogActivity) {
                         installing.remove(plugin.bundleId)
@@ -966,7 +970,11 @@ class PluginCatalogActivity : EnginehostActivity() {
         button.isEnabled = !refreshing
         button.setOnClickListener {
             if (refreshing) return@setOnClickListener
-            UnsandboxedWarning.beforeInstall(this, missing, proceed = { installAll(missing) }, cancel = {})
+            val startError = installStartCheck()
+            UnsandboxedWarning.beforeInstall(this, missing, proceed = {
+                val error = startError()
+                if (error != null) toast(error) else installAll(missing)
+            }, cancel = {})
         }
         releaseList.addView(button)
     }
@@ -997,8 +1005,16 @@ class PluginCatalogActivity : EnginehostActivity() {
         }
     }
 
+    private fun installStartCheck(): () -> String? {
+        val generation = refreshGeneration
+        return {
+            if (refreshing || generation != refreshGeneration) getString(R.string.catalog_install_selection_changed) else null
+        }
+    }
+
     private fun refresh() {
         if (refreshing) return
+        refreshGeneration++
         automaticRefreshAttempted = true
         refreshing = true
         render()

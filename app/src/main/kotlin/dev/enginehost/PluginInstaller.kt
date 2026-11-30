@@ -27,12 +27,18 @@ object PluginInstaller {
         onError: (String) -> Unit,
         onStarted: (() -> Unit)? = null,
         onStatus: ((InstallStatus) -> Unit)? = null,
+        startError: (() -> String?)? = null,
     ) = UnsandboxedWarning.beforeInstall(
         activity,
         listOf(plugin),
         proceed = {
-            onStarted?.invoke()
-            installWarned(activity, plugin, onError, onStatus)
+            val error = startError?.invoke()
+            if (error != null) {
+                onError(error)
+            } else {
+                onStarted?.invoke()
+                installWarned(activity, plugin, onError, onStatus)
+            }
         },
         cancel = { onError(activity.getString(R.string.unsandboxed_install_cancelled)) },
     )
