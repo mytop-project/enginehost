@@ -104,7 +104,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
                         )
                     }
                 }
-            }
+            }.also { text.voiceModel = it.id }
         }) { result -> finish(sheet, result) { fetch(model) } }
     }
 
@@ -128,14 +128,13 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
                     if (c.moveToFirst()) c.getString(0) else null
                 }
             }.getOrNull()?.substringBefore('.')?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.voices_own)
-            VoiceModels.supply(activity.applicationContext, uri, name)
+            VoiceModels.supply(activity.applicationContext, uri, name).also { text.voiceModel = it.id }
         }) { result -> finish(sheet, result, ::supply) }
     }
 
     private fun finish(sheet: android.app.Dialog, result: Result<VoiceModels.Installed>, retry: () -> Unit) {
         runCatching { sheet.dismiss() }
         result.onSuccess { model ->
-            text.voiceModel = model.id
             changed()
             Toast.makeText(activity, activity.getString(R.string.voices_ready, describe(model)), Toast.LENGTH_LONG).show()
         }.onFailure { error ->
@@ -152,9 +151,11 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
             installed.forEach { model ->
                 choice(model.label, detail = describe(model)) {
                     if (modelChangeBusy()) return@choice
-                    changeModel(work = { VoiceModels.remove(activity.applicationContext, model.id) }) { result ->
+                    changeModel(work = {
+                        VoiceModels.remove(activity.applicationContext, model.id)
+                        if (text.voiceModel == model.id) text.voiceModel = ""
+                    }) { result ->
                         if (result.isSuccess) {
-                            if (text.voiceModel == model.id) text.voiceModel = ""
                             changed()
                         } else {
                             Toast.makeText(activity, R.string.voices_remove_failed, Toast.LENGTH_LONG).show()
