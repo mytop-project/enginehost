@@ -46,8 +46,10 @@ class PendingPluginLaunchStore(context: Context) {
     }
 
     /** An install for the pending launch finished: the person now has a fresh while to approve it. */
-    fun touch() = synchronized(lock) {
-        if (peek() != null) preferences.edit().putLong(SAVED_AT, System.currentTimeMillis()).apply()
+    fun touch(expected: PendingPluginLaunch): Boolean = synchronized(lock) {
+        if (peek() != expected) return@synchronized false
+        preferences.edit().putLong(SAVED_AT, System.currentTimeMillis()).apply()
+        true
     }
 
     /** The pending launch, or null when there is none or it went stale (and is dropped). */

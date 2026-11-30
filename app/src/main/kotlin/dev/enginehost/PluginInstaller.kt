@@ -77,9 +77,12 @@ object PluginInstaller {
      */
     private fun afterInstall(activity: Activity, installed: InstalledPlugin): () -> Unit {
         val store = PendingPluginLaunchStore(activity)
-        store.touch()
-        val resume = runCatching { GameRunner.pendingLaunchFor(activity, installed) }.getOrNull()
-        val stillPending = resume == null && store.peek() != null
+        val matching = runCatching {
+            store.peek()?.takeIf { GameRunner.resolvesWith(activity, it, installed) }
+        }.getOrNull()
+        val approved = PluginTrustStore(activity).isApproved(installed)
+        val resume = matching?.takeIf { approved }?.let(store::take)
+        val stillPending = matching != null && !approved && store.touch(matching)
         return {
             if (resume != null) {
                 GameRunner.resume(activity, resume)
