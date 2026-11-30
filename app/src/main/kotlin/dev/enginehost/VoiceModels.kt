@@ -134,15 +134,20 @@ object VoiceModels {
             unpack(archive, staging)
             // The model's folder: where its .onnx and tokens.txt are, at the top or one folder down,
             // as sherpa-onnx's own archives put them.
-            val modelFolder = (listOf(staging) + staging.listFiles().orEmpty().filter { it.isDirectory })
-                .firstOrNull { folder -> folder.listFiles().orEmpty().any { it.name.endsWith(".onnx", true) } && File(folder, "tokens.txt").isFile }
-                ?: throw IOException("The archive holds no voice model: no .onnx with a tokens.txt beside it")
-            val files = list(modelFolder)
-            val probe = VoiceModelLayout.of(files, emptyMap())
-                ?: throw IOException("The archive's model is not a kind this build reads aloud with (Kokoro or VITS)")
-            // Read metadata only from the model selected by the folder layout.
-            val metadata = OnnxMetadata.read(File(modelFolder, probe.model))
-            val layout = VoiceModelLayout.of(files, metadata) ?: throw IOException("The archive's model is not one this build reads aloud with")
+            val subfolders = staging.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }
+            val (modelFolder, layout) = (listOf(staging) + subfolders).firstNotNullOfOrNull { folder ->
+                if (folder.listFiles().orEmpty().none { it.isFile && it.name.equals("tokens.txt", ignoreCase = true) }) {
+                    return@firstNotNullOfOrNull null
+                }
+                val files = list(folder)
+                val probe = VoiceModelLayout.of(files, emptyMap()) ?: return@firstNotNullOfOrNull null
+                val metadata = try {
+                    OnnxMetadata.read(File(folder, probe.model))
+                } catch (_: IOException) {
+                    return@firstNotNullOfOrNull null
+                }
+                VoiceModelLayout.of(files, metadata)?.let { folder to it }
+            } ?: throw IOException("The archive contains no supported Kokoro or VITS voice model with tokens.txt.")
             val relative = File(modelFolder, layout.model).relativeTo(staging).path
             File(staging, DESCRIPTOR).writeText(JSONObject().put("label", label).put("model", relative).put("supplied", supplied).toString())
             if (read(staging) == null) throw IOException("Could not read the unpacked voice model")
