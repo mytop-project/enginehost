@@ -79,19 +79,29 @@ class GameScanActivity : EnginehostActivity() {
             },
             onOpen = { row -> openRow(row) },
         )
+        savedInstanceState?.let { browser.restoreState(it) }
 
         chooseButton.setOnClickListener { openFolderPickerWhenAllowed() }
         cancelButton.setOnClickListener { ScanController.stop() }
         addAllButton.setOnClickListener { addShown() }
 
         val requested = intent.getStringExtra(EXTRA_PATH)?.let { File(it).absoluteFile }?.takeIf { it.isDirectory }
+        val restoredRoot = savedInstanceState?.getString(STATE_SCAN_ROOT)
+        val activeRoot = ScanController.state.root
         when {
             requested != null && savedInstanceState == null -> scanRequested(requested)
-            ScanController.state.root != null -> showRoot(ScanController.state.root!!)
+            activeRoot != null -> showRoot(activeRoot)
+            restoredRoot != null -> showRoot(restoredRoot)
             else -> Async.load(this, work = { library.lastScanRoot() }) { last ->
                 if (last != null && root == null) showRoot(last)
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SCAN_ROOT, root)
+        browser.saveState(outState)
     }
 
     override fun onResume() {
@@ -279,6 +289,7 @@ class GameScanActivity : EnginehostActivity() {
         const val ACTION_SCAN = EnginehostIntents.ACTION_SCAN
         const val EXTRA_PATH = EnginehostIntents.EXTRA_PATH
         private const val REQUEST_SCAN_FOLDER = 40
+        private const val STATE_SCAN_ROOT = "scan.root"
         private const val REQUEST_NATIVE_FILES = 41
     }
 }
