@@ -994,18 +994,19 @@ class PluginCatalogActivity : EnginehostActivity() {
             }
         }) { failures ->
             installing -= plugins.map { it.bundleId }.toSet()
-            if (failures.isNotEmpty()) {
-                toast(
-                    getString(
-                        R.string.install_all_done,
-                        plugins.size - failures.size,
-                        failures.size,
-                        ErrorText.of(this, failures.last(), R.string.core_install_failed),
-                    ),
+            val summary = if (failures.isEmpty()) null else {
+                getString(
+                    R.string.install_all_done,
+                    plugins.size - failures.size,
+                    failures.size,
+                    ErrorText.of(this, failures.last(), R.string.core_install_failed),
                 )
             }
-            render()
-            if (failures.size < plugins.size) startActivity(Intent(this, PluginTrustActivity::class.java))
+            render(summary)
+            if (failures.size < plugins.size) {
+                summary?.let { toast(it) }
+                startActivity(Intent(this, PluginTrustActivity::class.java))
+            }
         }
     }
 
