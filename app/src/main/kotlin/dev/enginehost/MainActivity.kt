@@ -117,10 +117,15 @@ class MainActivity : EnginehostActivity() {
         view.visibility = View.GONE
         pane.addView(view)
         pageView = view
-        page = GamePage(this, view, onRemoved = {
-            closePane()
-            browser.reload()
-        })
+        page = GamePage(
+            this,
+            view,
+            onRemoved = {
+                closePane()
+                browser.reload()
+            },
+            onPictureChanged = { browser.reloadSoon() },
+        )
         savedInstanceState?.getString(STATE_PANE_GAME)?.let { showInPane(File(it), focus = false) }
     }
 
