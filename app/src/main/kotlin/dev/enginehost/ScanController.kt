@@ -83,6 +83,7 @@ object ScanController {
         val measurementFailed: Boolean = false,
         val stopping: Boolean = false,
         val rootUnavailable: Boolean = false,
+        val scanId: Long = 0,
     )
 
     fun interface Observer {
@@ -92,6 +93,7 @@ object ScanController {
     private val main = Handler(Looper.getMainLooper())
     private val observers = CopyOnWriteArrayList<Observer>()
     private var scanner: GameScanner? = null
+    private var scanId = 0L
 
     @Volatile
     private var stopRequested = false
@@ -113,7 +115,7 @@ object ScanController {
 
     @Synchronized
     private fun publish(next: State) {
-        val snapshot = next.copy(stopping = next.phase != Phase.IDLE && stopRequested)
+        val snapshot = next.copy(stopping = next.phase != Phase.IDLE && stopRequested, scanId = scanId)
         state = snapshot
         main.post {
             // A returning screen may have already observed a newer snapshot.
@@ -125,6 +127,7 @@ object ScanController {
     @Synchronized
     fun start(context: Context, root: File, full: Boolean = false): Boolean {
         if (running) return false
+        scanId++
         stopRequested = false
         val app = context.applicationContext
         val rootPath = root.path
@@ -185,8 +188,8 @@ object ScanController {
 
     /** Stops the walk or size pass. What was found or fully measured so far is kept. */
     @Synchronized
-    fun stop() {
-        if (!running || stopRequested) return
+    fun stop(expectedScanId: Long) {
+        if (!running || stopRequested || scanId != expectedScanId) return
         stopRequested = true
         publish(state)
         scanner?.cancel()

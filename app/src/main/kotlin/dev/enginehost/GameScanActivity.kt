@@ -94,7 +94,6 @@ class GameScanActivity : EnginehostActivity() {
         savedInstanceState?.let { browser.restoreState(it) }
 
         chooseButton.setOnClickListener { openFolderPickerWhenAllowed() }
-        cancelButton.setOnClickListener { ScanController.stop() }
         addAllButton.setOnClickListener { addShown() }
 
         val requested = intent.getStringExtra(EXTRA_PATH)?.takeIf(String::isNotBlank)?.let { File(it).absoluteFile }
@@ -226,7 +225,9 @@ class GameScanActivity : EnginehostActivity() {
         if (state.stopping) {
             sheet.message(R.string.scan_stopping)
         } else if (state.phase != ScanController.Phase.IDLE) {
-            sheet.choice(getString(R.string.scan_cancel), tone = Sheet.Tone.DANGER) { ScanController.stop() }
+            sheet.choice(getString(R.string.scan_cancel), tone = Sheet.Tone.DANGER) {
+                ScanController.stop(state.scanId)
+            }
         } else {
             sheet.choice(getString(R.string.scan_menu_choose)) { openFolderPickerWhenAllowed() }
             root?.let { current ->
@@ -257,6 +258,7 @@ class GameScanActivity : EnginehostActivity() {
         chooseButton.isEnabled = !running
         cancelButton.visibility = if (running) View.VISIBLE else View.GONE
         cancelButton.isEnabled = !state.stopping
+        cancelButton.setOnClickListener { ScanController.stop(state.scanId) }
         progress.visibility = if (running) View.VISIBLE else View.GONE
         val summary = state.summary
         val text = when {
