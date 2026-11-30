@@ -470,11 +470,13 @@ class PluginTrustActivity : EnginehostActivity() {
      * re-signed replaces the old copy as part of the install; a newer one sits beside it until the
      * old one is removed here.
      */
-    private fun reinstall(plugin: InstalledPlugin, replacement: AvailablePlugin, button: Button) {
+    private fun reinstall(plugin: InstalledPlugin, replacement: AvailablePlugin, button: Button? = null) {
         confirmUpdate(listOf(replacement)) {
             updating = true
-            button.isEnabled = false
-            button.setText(R.string.reinstalling)
+            button?.apply {
+                isEnabled = false
+                setText(R.string.reinstalling)
+            }
             Async.load(this, work = {
                 runCatching {
                     val installed = PluginInstaller.installQuietly(this, replacement)
@@ -530,12 +532,16 @@ class PluginTrustActivity : EnginehostActivity() {
                 ) + listOfNotNull(
                     plugin.source?.describe()?.let { "${getString(R.string.built_from_label)}: $it" },
                     getString(R.string.plugin_replacement_lookup_failed).takeIf { facts.replacementLookupFailed },
+                    facts.reinstall?.let { getString(R.string.trust_state_legacy_reinstall) },
                     // #887: the person is told the signing key changed; a notice, never a gate.
                     trust.keyChange(plugin)?.let { (old, new) -> getString(R.string.signing_key_changed, old.take(8), new.take(8)) },
                 )).joinToString("\n"),
             )
         if (facts.replacementLookupFailed) {
             sheet.choice(R.string.plugin_updates_load_retry) { render() }
+        }
+        facts.reinstall?.let { replacement ->
+            sheet.choice(R.string.reinstall) { reinstall(plugin, replacement) }
         }
         if (!facts.legacyRefused && facts.state != PluginTrustState.DENIED && plugin.signerIdentity.isNotBlank()) {
             sheet.choice(R.string.deny, Sheet.Tone.DANGER) {
