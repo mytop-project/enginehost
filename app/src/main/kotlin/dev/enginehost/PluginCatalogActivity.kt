@@ -574,12 +574,26 @@ class PluginCatalogActivity : EnginehostActivity() {
             } == true
         if (
             autoInstall && !autoAttempted && !refreshing &&
-            !catalogRefreshFailed && nextToInstall != null && lastOutcomes[nextToInstall.origin] !is OriginOutcome.Failed
+            !catalogRefreshFailed && nextToInstall != null && nextToInstall.bundleId !in installing &&
+            lastOutcomes[nextToInstall.origin] !is OriginOutcome.Failed
         ) {
             autoAttempted = true
-            PluginInstaller.install(this, nextToInstall, ::toast) { status ->
-                Async.onMain(this) { statusText.text = status.text }
-            }
+            PluginInstaller.install(
+                this,
+                nextToInstall,
+                onStarted = {
+                    installing += nextToInstall.bundleId
+                    statusText.setText(R.string.installing)
+                    renderReleases()
+                },
+                onError = { message ->
+                    installing.remove(nextToInstall.bundleId)
+                    statusText.text = message
+                    renderReleases()
+                    toast(message)
+                },
+                onStatus = { status -> Async.onMain(this) { statusText.text = status.text } },
+            )
         } else if (
             autoInstall && requestedConfig != null &&
             allAvailable.isEmpty() && !refreshing && !automaticRefreshAttempted
