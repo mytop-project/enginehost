@@ -156,7 +156,7 @@ class Sheet(private val activity: Activity) {
         dialog.setCanceledOnTouchOutside(true)
         dialog.setOnCancelListener { onCancel?.invoke() }
         dialog.setOnDismissListener { onDismiss?.invoke() }
-        val pressedKeys = mutableSetOf<Int>()
+        val pressedKeys = mutableMapOf<Pair<Int, Int>, Long>()
         dialog.setOnKeyListener { _, keyCode, event -> onKey(dialog, keyCode, event, pressedKeys) }
         place(dialog)
         dialog.show()
@@ -171,13 +171,14 @@ class Sheet(private val activity: Activity) {
      * different key. X and Y are swallowed: their fallbacks (DEL, SPACE)
      * would edit a text field or press a row.
      */
-    private fun onKey(dialog: Dialog, keyCode: Int, event: KeyEvent, pressedKeys: MutableSet<Int>): Boolean {
+    private fun onKey(dialog: Dialog, keyCode: Int, event: KeyEvent, pressedKeys: MutableMap<Pair<Int, Int>, Long>): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BUTTON_X || keyCode == KeyEvent.KEYCODE_BUTTON_Y) return true
         if (keyCode != KeyEvent.KEYCODE_BUTTON_A && keyCode != KeyEvent.KEYCODE_BUTTON_B && keyCode != KeyEvent.KEYCODE_ESCAPE) {
             return false
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) pressedKeys.add(keyCode)
-        val released = event.action == KeyEvent.ACTION_UP && pressedKeys.remove(keyCode) && !event.isCanceled
+        val key = event.deviceId to keyCode
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) pressedKeys[key] = event.downTime
+        val released = event.action == KeyEvent.ACTION_UP && pressedKeys.remove(key) == event.downTime && !event.isCanceled
         if (released) {
             if (keyCode == KeyEvent.KEYCODE_BUTTON_A) pressA(dialog) else dialog.cancel()
         }
