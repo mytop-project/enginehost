@@ -138,10 +138,9 @@ object VoiceModels {
                 .firstOrNull { folder -> folder.listFiles().orEmpty().any { it.name.endsWith(".onnx", true) } && File(folder, "tokens.txt").isFile }
                 ?: throw IOException("The archive holds no voice model: no .onnx with a tokens.txt beside it")
             val files = list(modelFolder)
-            val onnx = files.filter { '/' !in it && it.endsWith(".onnx", true) }
-            val probe = VoiceModelLayout.of(files, onnx.firstOrNull()?.let { OnnxMetadata.read(File(modelFolder, it)) }.orEmpty())
+            val probe = VoiceModelLayout.of(files, emptyMap())
                 ?: throw IOException("The archive's model is not a kind this build reads aloud with (Kokoro or VITS)")
-            // Read again with the chosen model's own metadata, which names its voices.
+            // Read metadata only from the model selected by the folder layout.
             val metadata = OnnxMetadata.read(File(modelFolder, probe.model))
             val layout = VoiceModelLayout.of(files, metadata) ?: throw IOException("The archive's model is not one this build reads aloud with")
             val relative = File(modelFolder, layout.model).relativeTo(staging).path
