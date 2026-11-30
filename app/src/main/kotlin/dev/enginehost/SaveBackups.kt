@@ -2,6 +2,7 @@ package dev.enginehost
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -190,18 +191,25 @@ object SaveBackups {
                 skipped += copied.skipped
             }
             if (files == 0) throw NoSavesCopied(skipped)
-            val target = synchronized(this) {
-                var candidate = File(destination, name)
-                var suffix = 2
-                while (Files.exists(candidate.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                    candidate = File(destination, "$name ${suffix++}")
-                }
-                requireOutsideSources(candidate, sources)
-                Files.move(staging.toPath(), candidate.toPath()).toFile()
-            }
-            return target to Copied(files, skipped)
+            return publishExport(staging, destination, name, sources) to Copied(files, skipped)
         } finally {
             staging.deleteRecursively()
+        }
+    }
+
+    @Synchronized
+    private fun publishExport(staging: File, destination: File, name: String, sources: List<File>): File {
+        var suffix = 1
+        while (true) {
+            val candidate = File(destination, if (suffix == 1) name else "$name $suffix")
+            suffix++
+            if (Files.exists(candidate.toPath(), LinkOption.NOFOLLOW_LINKS)) continue
+            requireOutsideSources(candidate, sources)
+            try {
+                return Files.move(staging.toPath(), candidate.toPath()).toFile()
+            } catch (_: FileAlreadyExistsException) {
+                // Another process created the target after the existence check.
+            }
         }
     }
 
