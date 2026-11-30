@@ -72,7 +72,11 @@ class MainActivity : EnginehostActivity() {
             onLoaded = {
                 showEmptyState()
                 showShelves()
-                selectPrimaryAction()
+                if (grid.hasFocus() && !grid.isInTouchMode && browser.shownRows().isEmpty()) {
+                    primaryAction()?.requestFocus()
+                } else {
+                    selectPrimaryAction()
+                }
                 refreshHints()
             },
             onOpen = { row -> openGame(File(row.path)) },
