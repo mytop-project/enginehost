@@ -88,11 +88,11 @@ class SavesSheet(
             .message(R.string.saves_list_loading)
             .choice(R.string.close) {}
             .show()
-        Async.load(activity, work = { SaveBackups.list(backups) }, failed = {
+        Async.load(activity, work = { SaveBackups.list(backups) }, failed = { error ->
             if (!loading.isShowing) return@load
             loading.dismiss()
-            Sheet(activity).title(R.string.saves_restore)
-                .message(R.string.saves_list_failed)
+            Sheet(activity).warning().title(R.string.saves_restore)
+                .message(ErrorText.of(activity, error, R.string.saves_list_failed))
                 .choice(android.R.string.cancel) {}
                 .choice(R.string.saves_list_retry) { chooseBackup(backups) }
                 .show()
