@@ -22,10 +22,12 @@ class PluginTrustActivity : EnginehostActivity() {
     /** The first plugin to decide on, else the first update; Add when there is neither. */
     override fun primaryAction(): View? =
         firstSelectable(findViewById(R.id.pluginList)) ?: firstSelectable(findViewById(R.id.updatesPanel))
+            ?: findViewById<View>(R.id.retryInstalledCores)?.takeIf { it.isShown }
             ?: findViewById(R.id.openCatalogButton)
 
     private lateinit var list: ViewGroup
     private lateinit var emptyState: TextView
+    private lateinit var retryInstalledCores: Button
     private lateinit var openCatalogButton: Button
     private lateinit var trust: PluginTrustStore
     private lateinit var updatesPanel: ViewGroup
@@ -45,6 +47,8 @@ class PluginTrustActivity : EnginehostActivity() {
         wireBackButton()
         list = findViewById(R.id.pluginList)
         emptyState = findViewById(R.id.emptyState)
+        retryInstalledCores = findViewById(R.id.retryInstalledCores)
+        retryInstalledCores.setOnClickListener { render() }
         openCatalogButton = findViewById(R.id.openCatalogButton)
         updatesPanel = findViewById(R.id.updatesPanel)
         openCatalogButton.setOnClickListener { openCatalog() }
@@ -178,10 +182,11 @@ class PluginTrustActivity : EnginehostActivity() {
         updatesGeneration++
         updatesPanel.visibility = View.GONE
         val requestedPackage = intent.getStringExtra(EXTRA_BUNDLE)
+        retryInstalledCores.visibility = View.GONE
         if (list.childCount == 0) {
             emptyState.setText(R.string.plugin_installed_loading)
             emptyState.visibility = View.VISIBLE
-        }
+        } else emptyState.visibility = View.GONE
         Async.load(this, work = {
             // Keep builds of a line together, newest first.
             val installed = PluginRegistry.discoverAll(this)
@@ -196,11 +201,10 @@ class PluginTrustActivity : EnginehostActivity() {
             installed.map { factsOf(it, replacements) }
         }, failed = {
             if (generation == listGeneration) {
-                if (list.childCount == 0) emptyState.setText(R.string.plugin_installed_load_failed)
-                Sheet(this).message(R.string.plugin_installed_load_failed)
-                    .choice(R.string.plugin_updates_load_retry) { render() }
-                    .choice(R.string.close) {}
-                    .show()
+                emptyState.setText(R.string.plugin_installed_load_failed)
+                emptyState.visibility = View.VISIBLE
+                retryInstalledCores.visibility = View.VISIBLE
+                selectPrimaryAction()
             }
         }) { cards ->
             if (generation == listGeneration) showPlugins(cards, requestedPackage)
