@@ -235,6 +235,7 @@ object VoiceModels {
             if (head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) ZipArchiveInputStream(decompressed) else TarArchiveInputStream(decompressed)
         var bytes = 0L
         var entries = 0
+        val buffer = ByteArray(1 shl 16)
         archive.use {
             while (true) {
                 val entry = archive.nextEntry ?: break
@@ -251,13 +252,16 @@ object VoiceModels {
                     throw IOException("Could not create a folder for $name in the voice archive.")
                 }
                 if (entry.isDirectory) continue
+                if (entry.size > MAX_BYTES - bytes) throw IOException("The archive is too large")
+                if (entry.size > 0 && entry.size > into.usableSpace) {
+                    throw IOException("Not enough free space to extract the voice model. Free some space and try again.")
+                }
                 val stream = try {
                     Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
                 } catch (error: FileAlreadyExistsException) {
                     throw IOException("The voice archive contains more than one entry for $name.", error)
                 }
                 stream.use { output ->
-                    val buffer = ByteArray(1 shl 16)
                     while (true) {
                         val read = archive.read(buffer)
                         if (read < 0) break
