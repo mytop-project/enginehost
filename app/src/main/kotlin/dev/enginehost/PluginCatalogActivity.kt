@@ -19,9 +19,11 @@ import java.util.Date
 
 /** Complete available-release list plus preloaded and custom GitHub origins. */
 class PluginCatalogActivity : EnginehostActivity() {
-    /** The first release on offer; refreshing the catalog while there is none. */
+    /** The first release on offer, or an enabled catalog control. */
     override fun primaryAction(): View? =
-        firstSelectable(findViewById(R.id.releaseList)) ?: findViewById(R.id.refreshButton)
+        firstSelectable(findViewById(R.id.releaseList))
+            ?: findViewById<View>(R.id.refreshButton)?.takeIf { it.isEnabled }
+            ?: findViewById(R.id.backButton)
 
     private lateinit var origins: PluginOriginStore
     private lateinit var cache: PluginCatalogCache
@@ -45,7 +47,7 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     private var refreshing = false
     private var autoAttempted = false
-    /** One automatic refresh per visit for stale catalogs or an empty catalog opened for automatic install. */
+    /** Whether this visit has already tried refreshing the catalog. */
     private var automaticRefreshAttempted = false
     private var catalogRefreshFailed = false
     @Volatile private var requestedConfig: EngineConfig? = null
@@ -560,8 +562,8 @@ class PluginCatalogActivity : EnginehostActivity() {
         // A catalog stored a while ago may describe builds that have since
         // been replaced; installing from it would fetch the old one by its
         // old checksum. Refresh first, once, and come back here afterwards.
-        if (!automaticRefreshAttempted && !refreshing && allOrigins.any { it in snapshot?.stale.orEmpty() }) {
-            automaticRefreshAttempted = true
+        val needsCatalog = snapshot?.let { it.fetched.isEmpty() || it.stale.isNotEmpty() } == true
+        if (!automaticRefreshAttempted && !refreshing && allOrigins.isNotEmpty() && needsCatalog) {
             refresh()
             return
         }
@@ -598,7 +600,6 @@ class PluginCatalogActivity : EnginehostActivity() {
             autoInstall && requestedConfig != null &&
             allAvailable.isEmpty() && !refreshing && !automaticRefreshAttempted
         ) {
-            automaticRefreshAttempted = true
             refresh()
         }
     }
@@ -975,6 +976,7 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     private fun refresh() {
         if (refreshing) return
+        automaticRefreshAttempted = true
         refreshing = true
         render(getString(R.string.refreshing_message))
         Async.load(this, work = {

@@ -743,6 +743,8 @@ tags and the rest.
 
 ## Add a core has Install all
 
+Add a core tries one automatic refresh per visit when the catalog has sources but has never loaded, or when a source is stale. If the refresh fails, the user can retry with Refresh all.
+
 After the catalog's cards, when the chosen channel offers two or more cores that are not
 installed, "Install all (N)" installs each one's newest build through the same path as its
 card's button, then opens Cores. It approves nothing (each new core waits for its own
