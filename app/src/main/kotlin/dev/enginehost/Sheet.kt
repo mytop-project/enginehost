@@ -193,7 +193,8 @@ class Sheet(private val activity: Activity) {
     private fun pressA(dialog: Dialog) {
         val focused = dialog.currentFocus
         val touch = dialog.window?.decorView?.isInTouchMode == true
-        if (focused != null && !touch) focused.performClick() else padStart?.requestFocusFromTouch()
+        if (focused?.isEnabled == true && !touch && focused.performClick()) return
+        padStart?.requestFocusFromTouch()
     }
 
     /** Bottom edge, full width, upright; right edge, full height, capped width, in landscape. */
