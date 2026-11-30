@@ -52,8 +52,7 @@ class PluginUpdateCheck(private val context: Context) {
     val lastAttempt: Long? get() = preferences.getLong(LAST_ATTEMPT, 0L).takeIf { it > 0 }
 
     /** Updates for installed bundles, computed from the already-cached catalogs alone. */
-    fun pending(): List<AvailablePlugin> {
-        val installed = PluginRegistry.discoverAll(context)
+    fun pending(installed: List<InstalledPlugin> = PluginRegistry.discoverAll(context)): List<AvailablePlugin> {
         val origins = installed.map { it.origin }.filter(String::isNotBlank).distinct()
         val available = PluginCatalogCache(context).loadAll(origins).filter { it.stream.offeredTo(stream) }
         return PluginUpdates.updatesFor(installed, available).values.toList()

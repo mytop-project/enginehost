@@ -215,7 +215,7 @@ class PluginTrustActivity : EnginehostActivity() {
         loading.setText(R.string.plugin_updates_loading)
         loading.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         updatesPanel.addView(loading)
-        Async.load(this, work = { PluginUpdateCheck(this).pending() }, failed = {
+        Async.load(this, work = { PluginUpdateCheck(this).pending(installed) }, failed = {
             if (generation == updatesGeneration) {
                 updatesPanel.removeAllViews()
                 updatesPanel.visibility = View.VISIBLE
