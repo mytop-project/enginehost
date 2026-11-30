@@ -88,10 +88,10 @@ class PluginUpdateCheck(private val context: Context) {
         // A pass that never reached the network (the device was offline when
         // Home opened) is not the day's pass: it is tried again an hour later
         // instead of a whole interval later (rig, tracker#401).
-        val scheduled = now - preferences.getLong(LAST_REACHED, 0L) >= frequency.intervalMs &&
-            now - preferences.getLong(LAST_ATTEMPT, 0L) >= RETRY_AFTER_FAILURE_MS
+        val scheduled = now - preferences.getLong(LAST_REACHED, 0L) >= frequency.intervalMs
+        val retryAllowed = now - preferences.getLong(LAST_ATTEMPT, 0L) >= RETRY_AFTER_FAILURE_MS
         Async.run {
-            val due = scheduled || catalogsStale()
+            val due = retryAllowed && (scheduled || catalogsStale())
             if (!due || (unmeteredOnly && isMetered())) onPending(pending()) else run(onPending = onPending)
         }
     }
