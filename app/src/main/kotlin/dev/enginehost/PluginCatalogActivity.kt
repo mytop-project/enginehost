@@ -45,8 +45,8 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     private var refreshing = false
     private var autoAttempted = false
-    /** One automatic refresh per visit when the stored catalogs are old, so an install never picks a build that is no longer current. */
-    private var staleRefreshAttempted = false
+    /** One automatic refresh per visit for stale catalogs or an empty catalog opened for automatic install. */
+    private var automaticRefreshAttempted = false
     @Volatile private var requestedConfig: EngineConfig? = null
 
     /** Whether [requestedConfig] was read; it is read once, by the first render's worker. */
@@ -556,8 +556,8 @@ class PluginCatalogActivity : EnginehostActivity() {
         // A catalog stored a while ago may describe builds that have since
         // been replaced; installing from it would fetch the old one by its
         // old checksum. Refresh first, once, and come back here afterwards.
-        if (!staleRefreshAttempted && !refreshing && allOrigins.any { it in snapshot?.stale.orEmpty() }) {
-            staleRefreshAttempted = true
+        if (!automaticRefreshAttempted && !refreshing && allOrigins.any { it in snapshot?.stale.orEmpty() }) {
+            automaticRefreshAttempted = true
             refresh()
             return
         }
@@ -572,9 +572,10 @@ class PluginCatalogActivity : EnginehostActivity() {
                 Async.onMain(this) { statusText.text = status.text }
             }
         } else if (
-            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && matches.isEmpty() &&
-            allAvailable.isEmpty() && !refreshing
+            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && requestedConfig != null &&
+            allAvailable.isEmpty() && !refreshing && !automaticRefreshAttempted
         ) {
+            automaticRefreshAttempted = true
             refresh()
         }
     }
