@@ -65,9 +65,16 @@ object VoiceModels {
     private fun read(folder: File): Installed? = runCatching {
         val descriptor = JSONObject(File(folder, DESCRIPTOR).readText())
         val model = File(folder, descriptor.getString("model"))
-        if (!model.isFile || !model.canonicalFile.toPath().startsWith(folder.canonicalFile.toPath())) return@runCatching null
+        val installRoot = folder.canonicalFile.toPath()
+        if (!model.isFile || model.length() == 0L || !model.canonicalFile.toPath().startsWith(installRoot)) return@runCatching null
         val modelFolder = model.parentFile ?: return@runCatching null
         val layout = VoiceModelLayout.of(list(modelFolder), OnnxMetadata.read(model), model.name) ?: return@runCatching null
+        if (listOfNotNull(layout.tokens, layout.voices).any { name ->
+                val required = File(modelFolder, name)
+                !required.isFile || !required.canRead() || required.length() == 0L ||
+                    !required.canonicalFile.toPath().startsWith(installRoot)
+            }
+        ) return@runCatching null
         Installed(
             folder.name, descriptor.getString("label"), modelFolder, layout, descriptor.optBoolean("supplied"),
         )
