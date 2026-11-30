@@ -1000,7 +1000,10 @@ class PluginCatalogActivity : EnginehostActivity() {
             if (refreshing) return@setOnClickListener
             val startError = installStartCheck(missing.mapTo(mutableSetOf()) { it.origin })
             UnsandboxedWarning.beforeInstall(this, missing, proceed = {
-                val error = startError()
+                val error = startError() ?: getString(R.string.catalog_install_selection_changed).takeIf {
+                    val installedNow = snapshot?.installed.orEmpty().mapTo(mutableSetOf()) { it.bundleId }
+                    missing.any { it.bundleId in installedNow || it.bundleId in installing }
+                }
                 if (error != null) toast(error) else installAll(missing)
             }, cancel = {})
         }
