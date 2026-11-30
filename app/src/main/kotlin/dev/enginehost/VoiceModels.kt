@@ -86,6 +86,7 @@ object VoiceModels {
      * bytes so far. Throws when the download fails or is not the file pinned.
      */
     fun download(context: Context, offered: Offered, progress: (Long) -> Unit): Installed {
+        find(context, offered.id)?.let { return it }
         val root = root(context).apply { mkdirs() }
         val partial = File(root, ".${offered.id}.download")
         try {
@@ -145,7 +146,12 @@ object VoiceModels {
             val layout = VoiceModelLayout.of(files, metadata) ?: throw IOException("The archive's model is not one this build reads aloud with")
             val relative = File(modelFolder, layout.model).relativeTo(staging).path
             File(staging, DESCRIPTOR).writeText(JSONObject().put("label", label).put("model", relative).put("supplied", supplied).toString())
+            if (read(staging) == null) throw IOException("Could not read the unpacked voice model")
             val folder = File(root, id)
+            read(folder)?.let { existing ->
+                if (!supplied) return existing
+                throw IOException("A voice model already uses this install folder. Pick the archive again.")
+            }
             folder.deleteRecursively()
             if (!staging.renameTo(folder)) throw IOException("Could not move the voices into place")
             return read(folder) ?: throw IOException("Couldn't read the installed voices back")
