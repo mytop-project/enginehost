@@ -749,6 +749,8 @@ With no cached releases to display, Add a core shows the refresh in progress and
 
 Within the same visit, changing channels or returning from another screen keeps outstanding refresh errors visible for the current catalog sources.
 
+While the catalog refreshes, cached release cards remain visible and their install actions wait for the refresh to finish.
+
 After the catalog's cards, when the chosen channel offers two or more cores that are not
 installed, "Install all (N)" installs each one's newest build through the same path as its
 card's button, then opens Cores. It approves nothing (each new core waits for its own

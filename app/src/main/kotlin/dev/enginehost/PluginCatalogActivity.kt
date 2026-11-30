@@ -778,10 +778,10 @@ class PluginCatalogActivity : EnginehostActivity() {
                 }
                 if (unavailableLabel != null) {
                     installButton.text = unavailableLabel
-                    installButton.isEnabled = false
                 }
+                installButton.isEnabled = unavailableLabel == null && !refreshing
                 installButton.setOnClickListener { view ->
-                    if (build.bundleId in installing) return@setOnClickListener
+                    if (refreshing || build.bundleId in installing) return@setOnClickListener
                     view.isEnabled = false
                     PluginInstaller.install(
                         this@PluginCatalogActivity,
@@ -789,7 +789,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                         onStarted = { installing += build.bundleId },
                         onError = { message ->
                             installing.remove(build.bundleId)
-                            if (view.isAttachedToWindow) view.isEnabled = true else renderReleases()
+                            if (view.isAttachedToWindow) view.isEnabled = !refreshing else renderReleases()
                             toast(message)
                         },
                         onStatus = { status -> Async.onMain(this@PluginCatalogActivity) { statusText.text = status.text } },
@@ -844,7 +844,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             else -> getString(R.string.install)
         }
         button.text = idleLabel
-        button.isEnabled = !installedIdle && supportedApi
+        button.isEnabled = !installedIdle && supportedApi && (!refreshing || (update && !updateHere))
         if (installedIdle) {
             // "Installed" is the card's status, not a disabled action,
             // so it wears its own pairing instead of the disabled
@@ -869,6 +869,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                 startActivity(Intent(this, PluginTrustActivity::class.java))
                 return@setOnClickListener
             }
+            if (refreshing) return@setOnClickListener
             // Progress belongs on the card being installed, not in a
             // status line somewhere else on the screen. It starts once the
             // unsandboxed warning, if any, is answered; until then the
@@ -881,7 +882,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                     Async.onMain(this@PluginCatalogActivity) {
                         installing.remove(plugin.bundleId)
                         progress.visibility = View.GONE
-                        button.isEnabled = true
+                        button.isEnabled = !refreshing
                         button.text = idleLabel
                         toast(message)
                     }
@@ -953,7 +954,9 @@ class PluginCatalogActivity : EnginehostActivity() {
         if (missing.size < 2) return
         val button = layoutInflater.inflate(R.layout.item_primary_button, releaseList, false) as Button
         button.text = getString(R.string.install_all, missing.size)
+        button.isEnabled = !refreshing
         button.setOnClickListener {
+            if (refreshing) return@setOnClickListener
             UnsandboxedWarning.beforeInstall(this, missing, proceed = { installAll(missing) }, cancel = {})
         }
         releaseList.addView(button)
@@ -961,6 +964,7 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     /** Installs [plugins] one after another off the main thread, then opens Plugins, where they wait for approval. */
     private fun installAll(plugins: List<AvailablePlugin>) {
+        if (refreshing) return
         installing += plugins.map { it.bundleId }
         renderReleases()
         Async.load(this, work = {
