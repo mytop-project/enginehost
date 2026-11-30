@@ -40,6 +40,8 @@ class GameScanActivity : EnginehostActivity() {
 
     private var root: String? = null
     private var lastPhase = ScanController.Phase.IDLE
+    private var addingGames = false
+    private var recentlyAddedPaths = emptySet<String>()
 
     private val observer = ScanController.Observer { state -> onScanState(state) }
 
@@ -73,6 +75,7 @@ class GameScanActivity : EnginehostActivity() {
                 }
             },
             onLoaded = {
+                recentlyAddedPaths = emptySet()
                 updateAddAll()
                 selectPrimaryAction()
                 refreshHints()
@@ -252,12 +255,16 @@ class GameScanActivity : EnginehostActivity() {
         lastPhase = state.phase
     }
 
-    private fun addableRows(): List<GameRow> = browser.shownRows().filter { it.kind == FindingKind.FOLDER && !it.added }
+    private fun addableRows(): List<GameRow> = browser.shownRows().filter {
+        it.kind == FindingKind.FOLDER && !it.added && it.path !in recentlyAddedPaths
+    }
 
     private fun updateAddAll() {
         val addable = addableRows()
         addAllButton.visibility = if (addable.isEmpty()) View.GONE else View.VISIBLE
-        addAllButton.text = getString(R.string.scan_add_shown, addable.size)
+        addAllButton.isEnabled = !addingGames
+        addAllButton.text = if (addingGames) getString(R.string.scan_adding_games)
+        else getString(R.string.scan_add_shown, addable.size)
     }
 
     private fun addShown() {
@@ -272,15 +279,23 @@ class GameScanActivity : EnginehostActivity() {
     private fun openRow(row: GameRow) {
         when {
             row.kind == FindingKind.ARCHIVE -> Toast.makeText(this, R.string.archive_needs_unpack, Toast.LENGTH_LONG).show()
-            row.added -> startActivity(GameActivity.intent(this, File(row.path)))
+            row.added || row.path in recentlyAddedPaths -> startActivity(GameActivity.intent(this, File(row.path)))
             else -> addGames(listOf(row.path))
         }
     }
 
     private fun addGames(paths: List<String>, onAdded: () -> Unit = {}) {
+        if (addingGames) return
+        addingGames = true
+        updateAddAll()
         Async.load(this, work = { library.addPaths(paths) }, failed = { error ->
+            addingGames = false
+            updateAddAll()
             Toast.makeText(this, ErrorText.of(this, error, R.string.scan_add_failed), Toast.LENGTH_LONG).show()
         }) {
+            addingGames = false
+            recentlyAddedPaths = recentlyAddedPaths + paths
+            updateAddAll()
             onAdded()
             browser.reload()
         }
