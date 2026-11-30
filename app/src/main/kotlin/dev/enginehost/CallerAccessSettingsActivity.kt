@@ -149,24 +149,24 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
             return
         }
         val relevant = CallerPicker.relevant(all)
+        val labelCounts = all.groupingBy { it.label }.eachCount()
         val sheet = Sheet(this).title(R.string.launch_access_add)
         if (relevant.isEmpty()) sheet.message(R.string.launch_access_add_none)
-        addCandidates(sheet, relevant)
+        addCandidates(sheet, relevant, labelCounts)
         if (relevant.size < all.size) {
-            sheet.choice(R.string.launch_access_show_all) { showEveryApp(all) }
+            sheet.choice(R.string.launch_access_show_all) { showEveryApp(all, labelCounts) }
         }
         sheet.show()
     }
 
-    private fun showEveryApp(all: List<CallerCandidate>) {
+    private fun showEveryApp(all: List<CallerCandidate>, labelCounts: Map<String, Int>) {
         val sheet = Sheet(this).title(R.string.launch_access_add)
-        addCandidates(sheet, CallerPicker.everything(all))
+        addCandidates(sheet, CallerPicker.everything(all), labelCounts)
         sheet.show()
     }
 
     /** One row per app: its name, what kind of app it is when that helps, and its package id only where two apps share a name. */
-    private fun addCandidates(sheet: Sheet, candidates: List<CallerCandidate>) {
-        val labelCounts = candidates.groupingBy { it.label }.eachCount()
+    private fun addCandidates(sheet: Sheet, candidates: List<CallerCandidate>, labelCounts: Map<String, Int>) {
         candidates.forEach { candidate ->
             val role = when (candidate.role) {
                 CallerCandidate.Role.FRONTEND -> getString(R.string.caller_role_frontend)
@@ -174,10 +174,11 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
                 CallerCandidate.Role.BLOCKED_BY_DEFAULT -> getString(R.string.caller_role_blocked)
                 CallerCandidate.Role.APP -> null
             }
-            val detail = listOfNotNull(role, candidate.packageName.takeIf { labelCounts.getValue(candidate.label) > 1 })
+            val showPackage = labelCounts.getValue(candidate.label) > 1
+            val detail = listOfNotNull(role, candidate.packageName.takeIf { showPackage })
                 .joinToString(" · ").ifEmpty { null }
             sheet.choice(candidate.label, detail) {
-                offerChange(candidate.packageName, null, labelCounts.getValue(candidate.label) > 1)
+                offerChange(candidate.packageName, null, showPackage)
             }
         }
     }

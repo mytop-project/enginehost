@@ -927,7 +927,7 @@
     <string name="launch_access_add_loading">Finding apps…</string>
     <string name="launch_access_add_failed">Enginehost could not read the app list.</string>
     <string name="launch_access_add_retry">Try again</string>
-    <string name="launch_access_add_none">No launchers, frontends or games found. Show every app to pick another.</string>
+    <string name="launch_access_add_none">No suggested apps are available. Show every app to see the remaining options.</string>
     <string name="launch_access_show_all">Show every app</string>
     <string name="caller_role_frontend">Launcher or frontend</string>
     <string name="caller_role_game">Game</string>
