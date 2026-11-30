@@ -251,7 +251,8 @@ class PluginCatalogCache(private val context: Context) {
                 // Entry by entry: one a newer rule refuses (a legacy-only build
                 // cached by an older Enginehost) leaves the others listed.
                 (0 until array.length()).mapNotNull { runCatching { availablePluginFromJson(array.getJSONObject(it), trust) }.getOrNull() }
-            }.getOrDefault(emptyList()).also { synchronized(decoded) { decoded[file.path] = version to it } }
+            }.onSuccess { plugins -> synchronized(decoded) { decoded[file.path] = version to plugins } }
+                .getOrDefault(emptyList())
         return plugins.takeIf { all ->
             all.all { trust.stillTrusted(it.origin, it.signer) }
         }.orEmpty()
