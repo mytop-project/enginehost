@@ -75,6 +75,7 @@ class LibraryBrowser(
 
     /** The row the list was scrolled to before the screen was recreated, applied once the first list is drawn. */
     private var pendingFirst: Int? = null
+    private var pendingSelection: String? = null
 
     init {
         retryLoad.setOnClickListener { reload() }
@@ -128,7 +129,8 @@ class LibraryBrowser(
         out.putString(STATE_TEXT, filter.text)
         out.putString(STATE_SORT, filter.sort.name)
         out.putBoolean(STATE_FAVOURITES, filter.favourites)
-        out.putInt(STATE_FIRST, grid.firstVisiblePosition)
+        out.putInt(STATE_FIRST, pendingFirst ?: grid.firstVisiblePosition)
+        out.putString(STATE_SELECTION, selectedRow()?.path ?: pendingSelection)
     }
 
     /** Puts back what [saveState] kept; call before the first [reload]. */
@@ -143,7 +145,8 @@ class LibraryBrowser(
             sort = state.getString(STATE_SORT)?.let { name -> SortOrder.entries.firstOrNull { it.name == name } } ?: filter.sort,
         )
         setSearchText(filter.text)
-        pendingFirst = state.getInt(STATE_FIRST, -1).takeIf { it > 0 }
+        pendingFirst = state.getInt(STATE_FIRST, -1).takeIf { it >= 0 }
+        pendingSelection = state.getString(STATE_SELECTION)
     }
 
     /** The scanned folder this list shows, for the scan screen. */
@@ -255,7 +258,8 @@ class LibraryBrowser(
     private fun render(loaded: Loaded) {
         retryLoad.visibility = View.GONE
         summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
-        val keep = selectedRow()?.path
+        val keep = pendingSelection ?: selectedRow()?.path
+        pendingSelection = null
         total = loaded.total
         adapter.submit(loaded.rows, loaded.supports)
         if (loaded.total == 0) {
@@ -278,10 +282,10 @@ class LibraryBrowser(
         val index = keep?.let { path -> loaded.rows.indexOfFirst { it.path == path } } ?: -1
         val restored = pendingFirst
         pendingFirst = null
-        if (restored != null && loaded.rows.isNotEmpty()) {
-            grid.setSelection(restored.coerceAtMost(loaded.rows.size - 1))
-        } else if (index >= 0) {
+        if (index >= 0) {
             grid.setSelection(index)
+        } else if (restored != null && loaded.rows.isNotEmpty()) {
+            grid.setSelection(restored.coerceAtMost(loaded.rows.size - 1))
         }
         onLoaded()
     }
@@ -604,6 +608,7 @@ class LibraryBrowser(
         private const val STATE_FAVOURITES = "library.favourites"
         const val SHELF_SIZE = 6
         private const val STATE_FIRST = "library.first"
+        private const val STATE_SELECTION = "library.selection"
         private const val SEARCH_DELAY_MS = 250L
         private const val RELOAD_INTERVAL_MS = 1500L
         private const val RESOLVER_MAX_AGE_MS = 15_000L
