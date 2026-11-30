@@ -593,7 +593,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                 it.requestId == intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
             } == true
         if (
-            autoInstall && !autoAttempted && !refreshing &&
+            autoInstall && !autoAttempted && !refreshing && bulkInstallProgress == null &&
             catalogRefreshError == null && nextToInstall != null && nextToInstall.bundleId !in installing &&
             lastOutcomes[nextToInstall.origin] !is OriginOutcome.Failed
         ) {
@@ -792,10 +792,10 @@ class PluginCatalogActivity : EnginehostActivity() {
                 if (unavailableLabel != null) {
                     installButton.text = unavailableLabel
                 }
-                installButton.isEnabled = unavailableLabel == null && !refreshing
+                installButton.isEnabled = unavailableLabel == null && !refreshing && bulkInstallProgress == null
                 val idleLabel = installButton.text
                 installButton.setOnClickListener {
-                    if (refreshing || build.bundleId in installing) return@setOnClickListener
+                    if (refreshing || bulkInstallProgress != null || build.bundleId in installing) return@setOnClickListener
                     installButton.isEnabled = false
                     PluginInstaller.install(
                         this@PluginCatalogActivity,
@@ -809,7 +809,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                             installing.remove(build.bundleId)
                             if (installButton.isAttachedToWindow) {
                                 installButton.text = idleLabel
-                                installButton.isEnabled = !refreshing
+                                installButton.isEnabled = !refreshing && bulkInstallProgress == null
                                 if (installButton.isEnabled && !installButton.isInTouchMode && currentFocus == null) {
                                     installButton.requestFocus()
                                 }
@@ -875,7 +875,8 @@ class PluginCatalogActivity : EnginehostActivity() {
             else -> getString(R.string.install)
         }
         button.text = idleLabel
-        button.isEnabled = !installedIdle && supportedApi && (!refreshing || (update && !updateHere))
+        button.isEnabled = !installedIdle && supportedApi &&
+            ((!refreshing && bulkInstallProgress == null) || (update && !updateHere))
         if (installedIdle) {
             // "Installed" is the card's status, not a disabled action,
             // so it wears its own pairing instead of the disabled
@@ -900,7 +901,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                 startActivity(Intent(this, PluginTrustActivity::class.java))
                 return@setOnClickListener
             }
-            if (refreshing) return@setOnClickListener
+            if (refreshing || bulkInstallProgress != null) return@setOnClickListener
             // Progress belongs on the card being installed, not in a
             // status line somewhere else on the screen. It starts once the
             // unsandboxed warning, if any, is answered; until then the
@@ -915,7 +916,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                         installing.remove(plugin.bundleId)
                         if (button.isAttachedToWindow) {
                             progress.visibility = View.GONE
-                            button.isEnabled = !refreshing
+                            button.isEnabled = !refreshing && bulkInstallProgress == null
                             button.text = idleLabel
                             if (button.isEnabled && !button.isInTouchMode && currentFocus == null) {
                                 button.requestFocus()
@@ -1044,7 +1045,9 @@ class PluginCatalogActivity : EnginehostActivity() {
     private fun installStartCheck(): () -> String? {
         val generation = refreshGeneration
         return {
-            if (refreshing || generation != refreshGeneration) getString(R.string.catalog_install_selection_changed) else null
+            if (refreshing || bulkInstallProgress != null || generation != refreshGeneration) {
+                getString(R.string.catalog_install_selection_changed)
+            } else null
         }
     }
 
