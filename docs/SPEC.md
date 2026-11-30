@@ -83,6 +83,8 @@ them".
   for nothing (BlueStacks rig, 2026-11-27, mytop-project/tracker#967).
   Approval resumes only the pending launch checked against the approved core.
   If another launch replaces it during that check, the new request stays pending.
+  Each catalog or approval detour carries the request ID of the launch it represents.
+  Closing an older detour leaves a newer request pending.
   Installing a core renews the pending approval window only for a game that resolves to that core.
   Home's "N core updates" notice opens it on Update all (`EXTRA_UPDATES`): the
   updates follow the installed cards, so without the focus the notice seemed to

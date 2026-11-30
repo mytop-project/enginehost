@@ -88,7 +88,7 @@ object PluginInstaller {
                 GameRunner.resume(activity, resume)
                 if (activity.intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) activity.finish()
             } else {
-                activity.startActivity(PluginTrustActivity.afterInstall(activity, installed, stillPending))
+                activity.startActivity(PluginTrustActivity.afterInstall(activity, installed, stillPending, matching?.requestId))
             }
         }
     }

@@ -128,21 +128,22 @@ object GameRunner {
             )?.let {
                 // Installed, but too old to start: said plainly, with the way to
                 // a build that does. The game resumes once one is installed.
-                PendingPluginLaunchStore(context).save(gameFolder, inlineJson, testing)
+                val requestId = PendingPluginLaunchStore(context).save(gameFolder, inlineJson, testing)
                 return Plan.Failure(
                     context.getString(R.string.launch_engine_stale), retry = false,
-                    fix = catalogFor(context, gameFolder, launchJson, autoInstallPlugin), fixLabel = R.string.launch_update_engine,
+                    fix = catalogFor(context, gameFolder, launchJson, autoInstallPlugin, requestId), fixLabel = R.string.launch_update_engine,
                 )
             }
-            PendingPluginLaunchStore(context).save(gameFolder, inlineJson, testing)
-            return Plan.Detour(catalogFor(context, gameFolder, launchJson, autoInstallPlugin))
+            val requestId = PendingPluginLaunchStore(context).save(gameFolder, inlineJson, testing)
+            return Plan.Detour(catalogFor(context, gameFolder, launchJson, autoInstallPlugin, requestId))
         }
         if (!PluginTrustStore(context).isApproved(resolved.plugin)) {
-            PendingPluginLaunchStore(context).save(gameFolder, inlineJson, testing)
+            val requestId = PendingPluginLaunchStore(context).save(gameFolder, inlineJson, testing)
             return Plan.Detour(
                 Intent(context, PluginTrustActivity::class.java)
                     .putExtra(PluginTrustActivity.EXTRA_BUNDLE, resolved.plugin.bundleId)
-                    .putExtra(PendingPluginLaunchStore.EXTRA_RESUMES, true),
+                    .putExtra(PendingPluginLaunchStore.EXTRA_RESUMES, true)
+                    .putExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID, requestId),
             )
         }
         // The config's execFile, when specified, must exist under the game folder.
@@ -208,9 +209,10 @@ object GameRunner {
     }
 
     /** The catalog, offering an engine for [gameFolder], whose install resumes the pending launch. */
-    internal fun catalogFor(context: Context, gameFolder: File, launchJson: String?, autoInstall: Boolean): Intent =
+    internal fun catalogFor(context: Context, gameFolder: File, launchJson: String?, autoInstall: Boolean, requestId: String?): Intent =
         Intent(context, PluginCatalogActivity::class.java).apply {
             putExtra(PendingPluginLaunchStore.EXTRA_RESUMES, true)
+            putExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID, requestId)
             putExtra(PluginCatalogActivity.EXTRA_GAME_PATH, gameFolder.absolutePath)
             launchJson?.let { putExtra(PluginCatalogActivity.EXTRA_CALLER_CONFIG, it) }
             putExtra(PluginCatalogActivity.EXTRA_AUTOINSTALL, autoInstall)
@@ -322,9 +324,9 @@ object GameRunner {
      * [plugin] is not approved, or the game does not resolve to it. Reads
      * bundles; call it off the main thread.
      */
-    fun pendingLaunchFor(context: Context, plugin: InstalledPlugin): PendingPluginLaunch? {
+    fun pendingLaunchFor(context: Context, plugin: InstalledPlugin, requestId: String?): PendingPluginLaunch? {
         val store = PendingPluginLaunchStore(context)
-        val pending = store.peek() ?: return null
+        val pending = store.peek()?.takeIf { it.requestId == requestId } ?: return null
         if (!PluginTrustStore(context).isApproved(plugin) || !resolvesWith(context, pending, plugin)) return null
         return store.take(pending)
     }

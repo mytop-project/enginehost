@@ -103,7 +103,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         val returnsToApproval = intent.getBooleanExtra(EXTRA_RETURN_TO_APPROVAL, false)
         val resumesLaunch = intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)
         if (isFinishing && !returnsToApproval && resumesLaunch && !PluginInstaller.isInstalling()) {
-            PendingPluginLaunchStore(this).clear()
+            PendingPluginLaunchStore(this).clearFor(intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID))
         }
         super.onDestroy()
     }

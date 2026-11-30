@@ -58,14 +58,15 @@ class PluginTrustActivity : EnginehostActivity() {
             return
         }
         openCatalogButton.isEnabled = false
-        Async.load(this, work = { PendingPluginLaunchStore(this).peek() }, failed = {
+        val requestId = request.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        Async.load(this, work = { PendingPluginLaunchStore(this).peek()?.takeIf { it.requestId == requestId } }, failed = {
             openCatalogButton.isEnabled = true
             if (intent === request) startActivity(Intent(this, PluginCatalogActivity::class.java))
         }) { pending ->
             openCatalogButton.isEnabled = true
             if (intent !== request) return@load
             val catalog = pending?.let {
-                GameRunner.catalogFor(this, java.io.File(it.gamePath), it.callerConfig, autoInstall = false)
+                GameRunner.catalogFor(this, java.io.File(it.gamePath), it.callerConfig, autoInstall = false, requestId = it.requestId)
                     .putExtra(PluginCatalogActivity.EXTRA_RETURN_TO_APPROVAL, true)
             } ?: Intent(this, PluginCatalogActivity::class.java)
             startActivity(catalog)
@@ -83,7 +84,10 @@ class PluginTrustActivity : EnginehostActivity() {
         val defaultIntro = getString(R.string.trust_intro)
         intro.text = defaultIntro
         if (!request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) return
-        Async.load(this, work = { PendingPluginLaunchStore(this).peek()?.gamePath?.let { java.io.File(it).name } }) { game ->
+        val requestId = request.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        Async.load(this, work = {
+            PendingPluginLaunchStore(this).peek()?.takeIf { it.requestId == requestId }?.gamePath?.let { java.io.File(it).name }
+        }) { game ->
             if (game != null && intent === request && intro.text.toString() == defaultIntro) {
                 intro.text = getString(R.string.trust_for_game, game)
             }
@@ -107,7 +111,7 @@ class PluginTrustActivity : EnginehostActivity() {
     override fun onDestroy() {
         if (::list.isInitialized) rows.cancel()
         if (isFinishing && intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false) && !PluginInstaller.isInstalling()) {
-            PendingPluginLaunchStore(this).clear()
+            PendingPluginLaunchStore(this).clearFor(intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID))
         }
         super.onDestroy()
     }
@@ -472,7 +476,8 @@ class PluginTrustActivity : EnginehostActivity() {
         }
         // The launch that stopped here resumes only if the game now
         // resolves to this core; finding out reads bundles.
-        Async.load(this, work = { GameRunner.pendingLaunchFor(this, plugin) }, failed = {
+        val requestId = intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        Async.load(this, work = { GameRunner.pendingLaunchFor(this, plugin, requestId) }, failed = {
             showApprovalWithoutLaunch()
             render()
         }) { pending ->
@@ -693,12 +698,13 @@ class PluginTrustActivity : EnginehostActivity() {
          * brings the whole Cores list forward: opening a one-core screen on
          * top of it left the page listing only the updated core until Back.
          */
-        fun afterInstall(context: Context, installed: InstalledPlugin, resumesLaunch: Boolean = false): Intent =
+        fun afterInstall(context: Context, installed: InstalledPlugin, resumesLaunch: Boolean, requestId: String?): Intent =
             if (PluginTrustStore(context).isApproved(installed)) {
                 Intent(context, PluginTrustActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             } else {
                 Intent(context, PluginTrustActivity::class.java).putExtra(EXTRA_BUNDLE, installed.bundleId)
             }.putExtra(PendingPluginLaunchStore.EXTRA_RESUMES, resumesLaunch)
+                .putExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID, requestId)
     }
 }

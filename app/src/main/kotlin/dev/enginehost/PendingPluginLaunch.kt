@@ -38,15 +38,17 @@ data class PendingPluginLaunch(
 class PendingPluginLaunchStore(context: Context) {
     private val preferences = context.getSharedPreferences("pending-plugin-launch-v1", Context.MODE_PRIVATE)
 
-    fun save(gameFolder: File, callerConfig: String?, testing: Boolean = false) = synchronized(lock) {
+    fun save(gameFolder: File, callerConfig: String?, testing: Boolean = false): String = synchronized(lock) {
+        val requestId = UUID.randomUUID().toString()
         preferences.edit()
             .clear()
             .putString(PATH, gameFolder.absolutePath)
             .putString(CONFIG, callerConfig)
             .putBoolean(TESTING, testing)
             .putLong(SAVED_AT, System.currentTimeMillis())
-            .putString(REQUEST_ID, UUID.randomUUID().toString())
+            .putString(REQUEST_ID, requestId)
             .apply()
+        requestId
     }
 
     /** An install for the pending launch finished: the person now has a fresh while to approve it. */
@@ -84,6 +86,10 @@ class PendingPluginLaunchStore(context: Context) {
 
     fun clear() = synchronized(lock) { preferences.edit().clear().apply() }
 
+    fun clearFor(requestId: String?) = synchronized(lock) {
+        if (preferences.getString(REQUEST_ID, null) == requestId) clear()
+    }
+
     companion object {
         private val lock = Any()
         private const val PATH = "path"
@@ -97,5 +103,6 @@ class PendingPluginLaunchStore(context: Context) {
          * screen with no install running drops the pending launch.
          */
         const val EXTRA_RESUMES = "dev.enginehost.RESUMES_PENDING_LAUNCH"
+        const val EXTRA_REQUEST_ID = "dev.enginehost.PENDING_LAUNCH_ID"
     }
 }
