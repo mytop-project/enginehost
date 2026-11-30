@@ -67,8 +67,7 @@ object VoiceModels {
         val model = File(folder, descriptor.getString("model"))
         if (!model.isFile || !model.canonicalFile.toPath().startsWith(folder.canonicalFile.toPath())) return@runCatching null
         val modelFolder = model.parentFile ?: return@runCatching null
-        val layout = VoiceModelLayout.of(list(modelFolder), OnnxMetadata.read(model)) ?: return@runCatching null
-        if (layout.model != model.name) return@runCatching null
+        val layout = VoiceModelLayout.of(list(modelFolder), OnnxMetadata.read(model), model.name) ?: return@runCatching null
         Installed(
             folder.name, descriptor.getString("label"), modelFolder, layout, descriptor.optBoolean("supplied"),
         )
@@ -140,13 +139,14 @@ object VoiceModels {
                     return@firstNotNullOfOrNull null
                 }
                 val files = list(folder)
-                val probe = VoiceModelLayout.of(files, emptyMap()) ?: return@firstNotNullOfOrNull null
-                val metadata = try {
-                    OnnxMetadata.read(File(folder, probe.model))
-                } catch (_: IOException) {
-                    return@firstNotNullOfOrNull null
+                VoiceModelLayout.modelCandidates(files).firstNotNullOfOrNull candidate@{ name ->
+                    val metadata = try {
+                        OnnxMetadata.read(File(folder, name))
+                    } catch (_: IOException) {
+                        return@candidate null
+                    }
+                    VoiceModelLayout.of(files, metadata, name)?.let { folder to it }
                 }
-                VoiceModelLayout.of(files, metadata)?.let { folder to it }
             } ?: throw IOException("The archive contains no supported Kokoro or VITS voice model with tokens.txt.")
             val relative = File(modelFolder, layout.model).relativeTo(staging).path
             File(staging, DESCRIPTOR).writeText(JSONObject().put("label", label).put("model", relative).put("supplied", supplied).toString())

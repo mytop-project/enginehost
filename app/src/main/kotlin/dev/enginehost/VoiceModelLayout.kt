@@ -41,18 +41,21 @@ data class VoiceModelLayout(
             'i' to "it", 'j' to "ja", 'p' to "pt-BR", 'z' to "zh",
         )
 
+        internal fun modelCandidates(files: Collection<String>): List<String> {
+            val models = files.filter { '/' !in it && it.endsWith(".onnx", ignoreCase = true) }
+            if (models.size <= 1) return models
+            return models.filter { it.contains("int8", ignoreCase = true) }.sorted() +
+                models.filter { it.equals("model.onnx", ignoreCase = true) }.sorted()
+        }
+
         /**
          * The layout of a model folder holding [files] (its files' relative paths, "/" between
          * folders), whose ONNX model has [metadata]; null when it is no model this build runs.
          */
-        fun of(files: Collection<String>, metadata: Map<String, String>): VoiceModelLayout? {
+        fun of(files: Collection<String>, metadata: Map<String, String>, modelName: String? = null): VoiceModelLayout? {
             val top = files.filter { '/' !in it }
-            val onnx = top.filter { it.endsWith(".onnx", ignoreCase = true) }
-            // One model per folder; a quantised one is the one shipped beside a full one.
-            val model = onnx.singleOrNull()
-                ?: onnx.firstOrNull { it.contains("int8", ignoreCase = true) }
-                ?: onnx.firstOrNull { it.equals("model.onnx", ignoreCase = true) }
-                ?: return null
+            val model = if (modelName == null) modelCandidates(top).firstOrNull() ?: return null
+            else modelName.takeIf { it in top && it.endsWith(".onnx", ignoreCase = true) } ?: return null
             val tokens = top.firstOrNull { it.equals("tokens.txt", ignoreCase = true) } ?: return null
             val kind = when (metadata["model_type"]?.lowercase()) {
                 "kokoro" -> Kind.KOKORO
