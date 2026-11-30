@@ -96,7 +96,10 @@ class GamePage(
     val game: File? get() = folder
 
     /** Play may be disabled while the game loads or when the folder is unavailable. */
-    fun focusTarget(): View = if (playButton.isEnabled) playButton else root.findViewById(R.id.setupButton)
+    fun focusTarget(): View =
+        playButton.takeIf { it.isEnabled }
+            ?: root.findViewById<View>(R.id.retryGameDetails).takeIf { it.isShown }
+            ?: root.findViewById(R.id.setupButton)
 
     /**
      * The folder is named the way the person knows it; the full location (a raw
@@ -124,6 +127,11 @@ class GamePage(
         val game = folder ?: return
         val current = ++generation
         val retry = root.findViewById<Button>(R.id.retryGameDetails)
+        val statusView = root.findViewById<TextView>(R.id.gameStatus)
+        if (retry.visibility == View.VISIBLE) {
+            statusView.setText(R.string.game_details_loading)
+            statusView.setTextColor(ContextCompat.getColor(activity, R.color.eh_text_secondary))
+        }
         retry.visibility = View.GONE
         showFolderLine()
         showTitle(game, null)
@@ -143,7 +151,7 @@ class GamePage(
                     playButton.isEnabled = false
                     retry.visibility = View.VISIBLE
                     retry.setOnClickListener { refresh() }
-                    root.findViewById<TextView>(R.id.gameStatus).apply {
+                    statusView.apply {
                         text = ErrorText.of(activity, error, R.string.game_details_failed)
                         visibility = View.VISIBLE
                         setTextColor(ContextCompat.getColor(activity, R.color.eh_caution))
@@ -165,7 +173,7 @@ class GamePage(
                     setText(status.primary.label)
                     isEnabled = status.primary.enabled
                 }
-                root.findViewById<TextView>(R.id.gameStatus).apply {
+                statusView.apply {
                     text = status.text
                     // "Ready" said nothing Play does not (mytop-project/tracker#620, E10): the line shows only what stands in the way.
                     visibility = if (status.ok) View.GONE else View.VISIBLE
