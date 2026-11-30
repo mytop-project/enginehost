@@ -134,6 +134,7 @@
     <string name="filter_sort">Sort by</string>
     <string name="filter_all">All</string>
     <string name="filter_clear">Clear filters</string>
+    <string name="library_clear_search_and_filters">Clear search and filters</string>
     <string name="engine_none">No engine recognised</string>
     <string name="platform_portable">Android-runnable</string>
     <string name="platform_windows">Windows</string>

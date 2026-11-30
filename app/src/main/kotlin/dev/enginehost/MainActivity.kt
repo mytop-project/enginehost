@@ -29,6 +29,7 @@ class MainActivity : EnginehostActivity() {
     override fun primaryAction(): View? =
         findViewById<View>(R.id.gameGrid)?.takeIf { ::browser.isInitialized && browser.shownRows().isNotEmpty() }
             ?: findViewById<View>(R.id.retryLibraryLoad)?.takeIf { it.isShown && it.isEnabled }
+            ?: findViewById<View>(R.id.clearLibrarySearchAndFilters)?.takeIf { it.isShown }
             ?: findViewById<View>(R.id.emptyAddFolderButton)?.takeIf { it.isShown }
             ?: findViewById(R.id.addGamesButton)
 

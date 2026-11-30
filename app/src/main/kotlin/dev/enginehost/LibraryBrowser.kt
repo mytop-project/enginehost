@@ -67,6 +67,7 @@ class LibraryBrowser(
     private val generation = AtomicInteger()
     private val adapter = RowAdapter()
     private val retryLoad = activity.findViewById<Button>(R.id.retryLibraryLoad)
+    private val clearSearchAndFilters = activity.findViewById<Button>(R.id.clearLibrarySearchAndFilters)
     private var lastReload = 0L
     private var reloadScheduled = false
     private var applyingText = false
@@ -77,6 +78,11 @@ class LibraryBrowser(
 
     init {
         retryLoad.setOnClickListener { reload() }
+        clearSearchAndFilters.setOnClickListener {
+            filter = filter.copy(text = "", engine = null, platform = null, support = null, folder = null, favourites = false)
+            setSearchText("")
+            reload()
+        }
         grid.adapter = adapter
         // Columns follow the width the grid really has, now and after every resize or rotation.
         val minColumn = activity.resources.getDimensionPixelSize(R.dimen.eh_card_min_width)
@@ -153,6 +159,7 @@ class LibraryBrowser(
 
     fun reload() {
         retryLoad.isEnabled = false
+        clearSearchAndFilters.visibility = View.GONE
         val gen = generation.incrementAndGet()
         val query = filter
         lastReload = System.currentTimeMillis()
@@ -264,6 +271,9 @@ class LibraryBrowser(
         empty.visibility = if (loaded.rows.isEmpty()) View.VISIBLE else View.GONE
         empty.setText(if (loaded.total == 0) emptyText else R.string.search_no_matches)
         val narrowing = filtersOn(filter)
+        clearSearchAndFilters.visibility = if (
+            loaded.rows.isEmpty() && loaded.total > 0 && (filter.text.isNotBlank() || narrowing > 0)
+        ) View.VISIBLE else View.GONE
         filterButton.text = if (narrowing == 0) activity.getString(R.string.filter_button) else activity.getString(R.string.filter_button_count, narrowing)
         val index = keep?.let { path -> loaded.rows.indexOfFirst { it.path == path } } ?: -1
         val restored = pendingFirst
