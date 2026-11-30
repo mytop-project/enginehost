@@ -34,6 +34,7 @@ class MainActivity : EnginehostActivity() {
     private lateinit var library: GameLibraryStore
     private lateinit var browser: LibraryBrowser
     private lateinit var grid: GridView
+    private var emptyStateGeneration = 0
 
     /** The game page in the pane beside the list, on a window wide enough for both; null on a narrow one. */
     private var page: GamePage? = null
@@ -282,6 +283,7 @@ class MainActivity : EnginehostActivity() {
      * read off the main thread, so the line and the second button appear a moment after the first.
      */
     private fun showEmptyState() {
+        val generation = ++emptyStateGeneration
         val firstRun = browser.total == 0
         findViewById<View>(R.id.emptyActions).visibility = if (firstRun) View.VISIBLE else View.GONE
         val coresLine = findViewById<TextView>(R.id.emptyCoresLine)
@@ -295,16 +297,18 @@ class MainActivity : EnginehostActivity() {
             return
         }
         Async.load(this, work = {
-            val cores = runCatching { PluginRegistry.discover(applicationContext).size }.getOrDefault(0)
+            val cores = runCatching { PluginRegistry.discover(applicationContext).size }.getOrNull()
             cores to DroidtopOffer.offer(applicationContext)
         }) { (cores, offer) ->
+            if (generation != emptyStateGeneration) return@load
             coresLine.visibility = View.VISIBLE
-            coresLine.text = if (cores == 0) {
-                getString(R.string.empty_no_cores)
-            } else {
-                resources.getQuantityString(R.plurals.empty_cores_installed, cores, cores)
+            coresLine.text = when (cores) {
+                null -> getString(R.string.plugin_installed_load_failed)
+                0 -> getString(R.string.empty_no_cores)
+                else -> resources.getQuantityString(R.plurals.empty_cores_installed, cores, cores)
             }
-            findViewById<View>(R.id.emptyInstallCoreButton).visibility = if (cores == 0) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.emptyInstallCoreButton).visibility =
+                if (cores == null || cores == 0) View.VISIBLE else View.GONE
             val offered = offer != DroidtopOffer.Offer.NONE
             droidtopLine.visibility = if (offered) View.VISIBLE else View.GONE
             droidtopButton.visibility = if (offered) View.VISIBLE else View.GONE
