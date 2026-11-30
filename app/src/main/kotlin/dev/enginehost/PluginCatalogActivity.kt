@@ -966,7 +966,11 @@ class PluginCatalogActivity : EnginehostActivity() {
                 // origin, and it changes about never. Ask only when this
                 // origin actually published something, or when the screen has
                 // nothing to show for it yet.
-                if (outcome is OriginOutcome.Updated || directory.describe(origin) == null) directory.refresh(origin)
+                if (outcome !is OriginOutcome.Failed &&
+                    (outcome is OriginOutcome.Updated || directory.describe(origin) == null)
+                ) {
+                    directory.refresh(origin)
+                }
             }
             // Counted the way Home counts them (PluginUpdateCheck.pending), so
             // the two screens cannot disagree about whether updates exist.
