@@ -77,7 +77,7 @@ them".
   added a few per frame (`RowBatches`), as on Add a core (#620 E1).
   Opened for one core (a launch that stopped for its approval, or an install),
   the pad starts on its Approve, not on Details; opened by a launch, the line
-  under the title names the game and says it starts once the core is approved
+  under the title names the game and explains how to continue with core approval
   (`trust_for_game`, as the catalog's `catalog_for_game`). Without either the
   screen read as the plain Cores page and the launch seemed to have stopped
   for nothing (BlueStacks rig, 2026-11-27, mytop-project/tracker#967).
