@@ -18,6 +18,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.SocketTimeoutException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
@@ -133,7 +134,13 @@ object VoiceModels {
                     val buffer = ByteArray(1 shl 16)
                     var total = 0L
                     while (true) {
-                        val read = input.read(buffer)
+                        val read = try {
+                            input.read(buffer)
+                        } catch (error: EOFException) {
+                            throw IOException("The voice download ended before all bytes arrived. Try again.", error)
+                        } catch (error: SocketTimeoutException) {
+                            throw IOException("The voice download stopped responding. Check your connection and try again.", error)
+                        }
                         if (read < 0) break
                         total += read
                         if (total > offered.bytes) throw IOException("The voice download is larger than expected.")
