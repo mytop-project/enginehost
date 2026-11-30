@@ -75,22 +75,25 @@ object LibraryClassifier {
     @Synchronized
     fun classifyPending(context: Context): Boolean {
         val library = GameLibraryStore(context)
-        val waiting = library.unclassified(BATCH)
-        if (waiting.isEmpty()) return false
-        val analyzer = FolderAnalyzer(EngineRegistryStore.rows(context))
-        var changed = false
-        for (path in waiting) {
-            val folder = File(path)
-            // Storage that is not mounted right now says nothing about the game; ask again later.
-            if (!folder.isDirectory) continue
-            val finding = fromConfig(context, folder) ?: runCatching {
-                // Unscreened: the same detection Play runs on a folder without a config, wrapper folder included.
-                analyzer.analyze(folder, DirEntries.list(folder).orEmpty(), 0L, screened = false)
-            }.getOrNull()
-            library.classify(path, finding)
-            changed = true
+        val analyzer by lazy { FolderAnalyzer(EngineRegistryStore.rows(context)) }
+        var classified = 0
+        var afterPath: String? = null
+        while (classified < BATCH) {
+            val waiting = library.unclassified(BATCH - classified, afterPath)
+            if (waiting.isEmpty()) break
+            afterPath = waiting.last()
+            for (path in waiting) {
+                val folder = File(path)
+                // Keep unavailable folders pending and let later paths take their place in this pass.
+                if (!folder.isDirectory) continue
+                val finding = fromConfig(context, folder) ?: runCatching {
+                    analyzer.analyze(folder, DirEntries.list(folder).orEmpty(), 0L, screened = false)
+                }.getOrNull()
+                library.classify(path, finding)
+                classified++
+            }
         }
-        return changed
+        return classified > 0
     }
 
     /** A game's own config (its folder's enginehost.json, else Game setup's) is what Play runs, so it is also what the library says. */

@@ -389,9 +389,12 @@ class GameLibraryStore(context: Context) : ScanStore {
     // ---- Facts for games added by hand and sizes ---------------------------------
 
     /** Paths added without detection (a picked folder, a launch from another app) still waiting to be classified. */
-    fun unclassified(limit: Int): List<String> = helper.readableDatabase
-        .rawQuery("SELECT path FROM games WHERE classified = 0 LIMIT ?", arrayOf(limit.toString()))
-        .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+    fun unclassified(limit: Int, afterPath: String? = null): List<String> {
+        val where = if (afterPath == null) "classified = 0" else "classified = 0 AND path > ?"
+        val args = if (afterPath == null) arrayOf(limit.toString()) else arrayOf(afterPath, limit.toString())
+        return helper.readableDatabase.rawQuery("SELECT path FROM games WHERE $where ORDER BY path LIMIT ?", args)
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+    }
 
     /** Stores what is now known about a game that was added bare; [finding] null means nothing recognised it. */
     fun classify(path: String, finding: GameFinding?) {
