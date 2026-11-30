@@ -216,6 +216,7 @@ class GamePage(
                 retry.setOnClickListener {
                     if (!retry.isClickable) return@setOnClickListener
                     retry.isClickable = false
+                    retry.setText(R.string.game_sections_loading)
                     loadSections(game, status, current)
                 }
                 container.addView(retry)
