@@ -1021,6 +1021,8 @@ The library-check workflow runs the same debug build and unit tests with Gradle 
 
 The folder scan screen keeps showing progress until the scan controller is idle. A walk summary received before the size pass does not indicate that the scan has finished. If the walk completed and the user stops the scan before or during the size pass, report that the size pass was stopped and keep the results found so far.
 
+If the scan root is missing or Android denies access when checking it, finish the scan and show the folder availability error so the user can choose a different folder or rescan.
+
 Adding scan results checks that each selected game folder is still available before saving it to Home. The scan screen reports skipped folders and counts only the folders added.
 
 Enginehost keeps previously imported Droidtop games on Home while Droidtop still lists them, including when their folders are temporarily unavailable. A new game needs an available folder to be imported.

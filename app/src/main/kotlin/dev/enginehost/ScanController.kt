@@ -133,7 +133,13 @@ object ScanController {
         val rootPath = root.path
         publish(State(Phase.SCANNING, rootPath))
         Thread {
-            if (!root.isDirectory) {
+            val rootAvailable = try {
+                root.isDirectory
+            } catch (denied: SecurityException) {
+                android.util.Log.w("enginehost-scan", "Cannot access the scan folder", denied)
+                false
+            }
+            if (!rootAvailable) {
                 publish(State(Phase.IDLE, rootPath, rootUnavailable = true))
                 return@Thread
             }
