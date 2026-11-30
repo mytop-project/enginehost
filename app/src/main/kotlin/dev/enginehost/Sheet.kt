@@ -156,7 +156,8 @@ class Sheet(private val activity: Activity) {
         dialog.setCanceledOnTouchOutside(true)
         dialog.setOnCancelListener { onCancel?.invoke() }
         dialog.setOnDismissListener { onDismiss?.invoke() }
-        dialog.setOnKeyListener { _, keyCode, event -> onKey(dialog, keyCode, event) }
+        val pressedKeys = mutableSetOf<Int>()
+        dialog.setOnKeyListener { _, keyCode, event -> onKey(dialog, keyCode, event, pressedKeys) }
         place(dialog)
         dialog.show()
         padStart = firstFocus
@@ -170,20 +171,17 @@ class Sheet(private val activity: Activity) {
      * different key. X and Y are swallowed: their fallbacks (DEL, SPACE)
      * would edit a text field or press a row.
      */
-    private fun onKey(dialog: Dialog, keyCode: Int, event: KeyEvent): Boolean {
-        val released = event.action == KeyEvent.ACTION_UP && !event.isCanceled
-        return when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
-                if (released) dialog.cancel()
-                true
-            }
-            KeyEvent.KEYCODE_BUTTON_A -> {
-                if (released) pressA(dialog)
-                true
-            }
-            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> true
-            else -> false
+    private fun onKey(dialog: Dialog, keyCode: Int, event: KeyEvent, pressedKeys: MutableSet<Int>): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_X || keyCode == KeyEvent.KEYCODE_BUTTON_Y) return true
+        if (keyCode != KeyEvent.KEYCODE_BUTTON_A && keyCode != KeyEvent.KEYCODE_BUTTON_B && keyCode != KeyEvent.KEYCODE_ESCAPE) {
+            return false
         }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) pressedKeys.add(keyCode)
+        val released = event.action == KeyEvent.ACTION_UP && pressedKeys.remove(keyCode) && !event.isCanceled
+        if (released) {
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_A) pressA(dialog) else dialog.cancel()
+        }
+        return true
     }
 
     /**
