@@ -68,7 +68,10 @@ class SavesSheet(
         }
     }
 
-    private fun backUp(backups: File) = run(R.string.saves_backing_up, R.string.saves_backup_result) { count ->
+    private fun backUp(backups: File): Unit = run(
+        R.string.saves_backing_up, R.string.saves_backup_result,
+        failureAction = R.string.saves_list_retry to { backUp(backups) },
+    ) { count ->
         val (_, copied) = try {
             SaveBackups.backUp(saves.restoreSources, backups, System.currentTimeMillis(), count)
         } catch (error: SaveBackups.NoSavesCopied) {
