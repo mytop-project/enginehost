@@ -210,6 +210,16 @@ class GameScanner(
 
         lateinit var submit: (File, Int) -> Unit
 
+        fun nextFolderNumber(): Int? {
+            while (!cancelled) {
+                val count = examined.get()
+                if (count >= maxDirectories) break
+                if (examined.compareAndSet(count, count + 1)) return count + 1
+            }
+            stopped.set(true)
+            return null
+        }
+
         fun visit(dir: File, depth: Int) {
             if (cancelled || examined.get() >= maxDirectories) {
                 stopped.set(true)
@@ -219,13 +229,13 @@ class GameScanner(
             if (canonical == null) {
                 // Could not even resolve the path (broken symlink, FUSE hiccup). The scanner still
                 // attempted this folder, so it counts like any other unreadable entry.
-                val n = examined.incrementAndGet()
+                val n = nextFolderNumber() ?: return
                 unreadable.incrementAndGet()
                 progress(n)
                 return
             }
             if (!seen.add(canonical)) return
-            val n = examined.incrementAndGet()
+            val n = nextFolderNumber() ?: return
             try {
                 val entries = lister(dir)
                 if (entries == null) {
