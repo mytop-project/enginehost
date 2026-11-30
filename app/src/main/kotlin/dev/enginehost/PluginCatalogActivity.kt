@@ -208,7 +208,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         statusText.text = if (refreshing) getString(R.string.refreshing_message)
         else bulkInstallProgress ?: message ?: catalogStatus()
         refreshButton.setText(if (refreshing) R.string.refreshing else R.string.refresh_all)
-        refreshButton.isEnabled = !refreshing
+        refreshButton.isEnabled = !refreshing && bulkInstallProgress == null
         catalogStreamValue.text = streamName(updateCheck.stream)
         val generation = ++renderGeneration
         Async.load(this, work = {
@@ -579,7 +579,9 @@ class PluginCatalogActivity : EnginehostActivity() {
         // been replaced; installing from it would fetch the old one by its
         // old checksum. Refresh first, once, and come back here afterwards.
         val needsCatalog = snapshot?.let { it.fetched.isEmpty() || it.stale.isNotEmpty() } == true
-        if (!automaticRefreshAttempted && !refreshing && allOrigins.isNotEmpty() && needsCatalog) {
+        if (!automaticRefreshAttempted && !refreshing && bulkInstallProgress == null &&
+            allOrigins.isNotEmpty() && needsCatalog
+        ) {
             refresh()
             return
         }
@@ -1005,6 +1007,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         if (refreshing || bulkInstallProgress != null) return
         bulkInstallProgress = getString(R.string.install_all_progress, 1, plugins.size)
         statusText.text = bulkInstallProgress
+        refreshButton.isEnabled = false
         installing += plugins.map { it.bundleId }
         renderReleases()
         Async.load(this, work = {
@@ -1042,7 +1045,7 @@ class PluginCatalogActivity : EnginehostActivity() {
     }
 
     private fun refresh() {
-        if (refreshing) return
+        if (refreshing || bulkInstallProgress != null) return
         refreshGeneration++
         automaticRefreshAttempted = true
         refreshing = true
