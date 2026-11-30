@@ -187,8 +187,9 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun showPlugins(cards: List<CardFacts>, requestedPackage: String?) {
         list.removeAllViews()
-        emptyState.setText(R.string.trust_empty)
+        emptyState.setText(if (requestedPackage == null) R.string.trust_empty else R.string.trust_requested_missing)
         emptyState.visibility = if (cards.isEmpty()) View.VISIBLE else View.GONE
+        if (cards.isEmpty() && requestedPackage != null) openCatalogButton.requestFocus()
         // Showing one plugin (just installed) is not the place for the updates of the others.
         if (requestedPackage == null) renderUpdates(cards.map { it.plugin }) else updatesPanel.visibility = View.GONE
         // Builds of one line are one card, newest first; cards come sorted that way already.

@@ -178,6 +178,7 @@
     <string name="plugin_denial_failed">Couldn\'t deny this plugin build.</string>
     <string name="trust_intro">Cores run game engines, the way RetroArch cores run emulators. A core runs inside Enginehost with its file access, so approve the ones you trust.</string>
     <string name="trust_empty">No cores installed yet. Use Add to find some.</string>
+    <string name="trust_requested_missing">This plugin is no longer installed. Use Add to find it.</string>
     <string name="updates_heading">Updates</string>
     <string name="update_all">Update all</string>
     <string name="install_all">Install all (%1$d)</string>
