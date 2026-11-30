@@ -106,11 +106,12 @@ class PluginTrustActivity : EnginehostActivity() {
         val legacyRefused: Boolean,
         /** For a [legacyRefused] build, the catalog build that replaces it, or null when the catalog has none. */
         val reinstall: AvailablePlugin?,
+        val replacementLookupFailed: Boolean,
         /** The licence text a bundle carries, or null when it has none or it cannot be read. */
         val licenseText: String?,
     )
 
-    private fun factsOf(plugin: InstalledPlugin, replacements: Map<String, AvailablePlugin>): CardFacts {
+    private fun factsOf(plugin: InstalledPlugin, replacements: Result<Map<String, AvailablePlugin>>): CardFacts {
         val ultimateBuild = trust.isDeveloperDebug(plugin)
         val official = !ultimateBuild && trust.isOfficial(plugin)
         return CardFacts(
@@ -122,7 +123,8 @@ class PluginTrustActivity : EnginehostActivity() {
             change = trust.changeSinceApproval(plugin),
             // A core signed only the legacy way never starts.
             legacyRefused = plugin.legacySigned,
-            reinstall = replacements[plugin.directory.path],
+            reinstall = replacements.getOrNull()?.get(plugin.directory.path),
+            replacementLookupFailed = plugin.legacySigned && replacements.isFailure,
             licenseText = plugin.license?.let { license ->
                 runCatching {
                     java.io.File(plugin.directory, license.file).also {
@@ -159,7 +161,7 @@ class PluginTrustActivity : EnginehostActivity() {
                         .thenBy { it.archiveSha256 },
                 )
             // A core with an old signature gets one press that fixes it (mytop-project/tracker#774).
-            val replacements = runCatching { PluginUpdateCheck(this).replacements(installed) }.getOrDefault(emptyMap())
+            val replacements = runCatching { PluginUpdateCheck(this).replacements(installed) }
             installed.map { factsOf(it, replacements) }
         }, failed = {
             if (generation == listGeneration) {
@@ -389,6 +391,7 @@ class PluginTrustActivity : EnginehostActivity() {
         card.findViewById<TextView>(R.id.trustState).apply {
             val line = when {
                 legacyRefused && facts.reinstall != null -> getString(R.string.trust_state_legacy_reinstall)
+                facts.replacementLookupFailed -> getString(R.string.plugin_replacement_lookup_failed)
                 legacyRefused -> getString(R.string.trust_state_legacy)
                 state == PluginTrustState.APPROVED -> null
                 else -> getString(stateLabel(state, change))
@@ -407,6 +410,12 @@ class PluginTrustActivity : EnginehostActivity() {
         // Only the buttons that apply: Approve while the build waits; Deny is in Details; Remove always.
         card.findViewById<Button>(R.id.approveButton).apply {
             val replacement = facts.reinstall
+            if (facts.replacementLookupFailed) {
+                setText(R.string.plugin_updates_load_retry)
+                visibility = View.VISIBLE
+                setOnClickListener { render() }
+                return@apply
+            }
             if (legacyRefused && replacement != null) {
                 // The one press for a core that will not start: the catalog's build in its place.
                 setText(R.string.reinstall)
