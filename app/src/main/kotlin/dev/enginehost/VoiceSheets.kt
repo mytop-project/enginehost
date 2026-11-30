@@ -66,7 +66,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     private fun fetch(model: VoiceModels.Offered) {
         val status = activity.layoutInflater.inflate(R.layout.item_hint, null) as TextView
         status.text = activity.getString(R.string.voices_downloading, Formatter.formatShortFileSize(activity, 0), Formatter.formatShortFileSize(activity, model.bytes))
-        val sheet = Sheet(activity).title(model.label).content(status).show()
+        val sheet = Sheet(activity).title(model.label).message(R.string.voices_install_continues).content(status).show()
         var shown = 0L
         Async.load(activity, {
             runCatching {
@@ -97,7 +97,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     fun supplied(uri: Uri) {
         val status = activity.layoutInflater.inflate(R.layout.item_hint, null) as TextView
         status.setText(R.string.voices_unpacking)
-        val sheet = Sheet(activity).title(R.string.voices_supply).content(status).show()
+        val sheet = Sheet(activity).title(R.string.voices_supply).message(R.string.voices_install_continues).content(status).show()
         Async.load(activity, {
             runCatching {
                 val name = runCatching {
