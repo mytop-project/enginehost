@@ -1044,8 +1044,11 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     private fun installStartCheck(): () -> String? {
         val generation = refreshGeneration
+        val stream = updateCheck.stream
         return {
-            if (refreshing || bulkInstallProgress != null || generation != refreshGeneration) {
+            if (refreshing || bulkInstallProgress != null || generation != refreshGeneration ||
+                stream != updateCheck.stream
+            ) {
                 getString(R.string.catalog_install_selection_changed)
             } else null
         }
