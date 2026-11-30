@@ -41,6 +41,7 @@ class MainActivity : EnginehostActivity() {
     /** The game page in the pane beside the list, on a window wide enough for both; null on a narrow one. */
     private var page: GamePage? = null
     private var pageView: View? = null
+    private var paneGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,6 +111,7 @@ class MainActivity : EnginehostActivity() {
 
     private fun showInPane(game: File, focus: Boolean) {
         val shown = page ?: return
+        paneGeneration++
         shown.show(game)
         pageView?.visibility = View.VISIBLE
         findViewById<View>(R.id.gamePaneEmpty).visibility = View.GONE
@@ -117,6 +119,7 @@ class MainActivity : EnginehostActivity() {
     }
 
     private fun closePane() {
+        paneGeneration++
         page?.clear()
         pageView?.visibility = View.GONE
         findViewById<View>(R.id.gamePaneEmpty).visibility = View.VISIBLE
@@ -147,7 +150,18 @@ class MainActivity : EnginehostActivity() {
 
     override fun onResume() {
         super.onResume()
-        page?.refresh()
+        page?.game?.let { game ->
+            val generation = ++paneGeneration
+            Async.load(this, work = { library.isAdded(game) }, failed = {
+                if (generation == paneGeneration) page?.refresh()
+            }) { added ->
+                if (generation != paneGeneration) return@load
+                if (added) page?.refresh() else {
+                    closePane()
+                    selectPrimaryAction()
+                }
+            }
+        }
         if (::browser.isInitialized) {
             browser.forgetSupport()
             browser.reload()

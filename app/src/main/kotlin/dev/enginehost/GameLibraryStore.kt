@@ -260,6 +260,13 @@ class GameLibraryStore(context: Context) : ScanStore {
 
     // ---- Listing ----------------------------------------------------------------
 
+    fun isAdded(folder: File): Boolean {
+        val canonical = runCatching { folder.canonicalPath }.getOrDefault(folder.absolutePath)
+        return helper.readableDatabase.rawQuery(
+            "SELECT 1 FROM games WHERE added = 1 AND path IN (?, ?)", arrayOf(canonical, folder.path),
+        ).use { it.moveToFirst() }
+    }
+
     /** Every path on Home, as stored. */
     fun addedPaths(): Set<String> {
         val result = HashSet<String>()
