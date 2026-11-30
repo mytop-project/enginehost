@@ -511,9 +511,12 @@ class PluginCatalogActivity : EnginehostActivity() {
             // A failed refresh is not an empty store. Whether one has ever
             // completed is then the difference between "you have not looked
             // yet" and "there is genuinely nothing there".
-            val failure = lastOutcomes.values.filterIsInstance<OriginOutcome.Failed>().firstOrNull()
+            val failure = lastOutcomes.entries.firstOrNull { it.value is OriginOutcome.Failed }
             releasesEmptyState.text = when {
-                failure != null -> getString(R.string.releases_unavailable, failureText(failure.reason))
+                failure != null -> {
+                    val reason = failureText((failure.value as OriginOutcome.Failed).reason)
+                    getString(R.string.releases_unavailable, getString(R.string.catalog_origin_failure, failure.key, reason))
+                }
                 !allOrigins.any { it in snapshot?.fetched.orEmpty() } -> getString(R.string.releases_not_loaded)
                 moreAdventurous.isNotEmpty() -> streamEmptyMessage(moreAdventurous)
                 else -> getString(R.string.releases_none_published)
