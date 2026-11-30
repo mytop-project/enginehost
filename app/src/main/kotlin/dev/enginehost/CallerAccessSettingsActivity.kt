@@ -1,6 +1,7 @@
 package dev.enginehost
 
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -20,6 +21,7 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
     private lateinit var store: CallerAccessStore
     private lateinit var list: ViewGroup
     private lateinit var emptyState: TextView
+    private var loadingCallers = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,8 +115,30 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
      * main thread: it asks the package manager about every app.
      */
     private fun offerAddCaller() {
+        if (loadingCallers) return
+        loadingCallers = true
+        val addButton = findViewById<Button>(R.id.addCallerButton)
+        addButton.setText(R.string.launch_access_add_loading)
         val decided = store.all().keys
-        Async.load(this, work = { runCatching { CallerPicker.load(this, decided) }.getOrDefault(emptyList()) }, show = ::showAddCaller)
+        fun finishLoading() {
+            loadingCallers = false
+            addButton.setText(R.string.launch_access_add)
+        }
+        Async.load(
+            this,
+            work = { CallerPicker.load(this, decided) },
+            failed = { error ->
+                finishLoading()
+                Log.w("CallerAccessSettings", "Could not load the app picker", error)
+                Sheet(this).title(R.string.launch_access_add)
+                    .message(R.string.launch_access_add_failed)
+                    .choice(R.string.launch_access_add_retry) { offerAddCaller() }
+                    .show()
+            },
+        ) { candidates ->
+            finishLoading()
+            showAddCaller(candidates)
+        }
     }
 
     private fun showAddCaller(all: List<CallerCandidate>) {
