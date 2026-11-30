@@ -508,13 +508,14 @@ class PluginCatalogActivity : EnginehostActivity() {
         // published there before 1.0) must not just read as an empty,
         // unexplained store.
         val moreAdventurous = StreamAvailability.moreAdventurousWithPlugins(catalogAll, updateCheck.stream)
-        if (available.isEmpty()) {
+        if (available.isEmpty() && !refreshing) {
             releasesEmptyState.visibility = View.VISIBLE
             // A failed refresh is not an empty store. Whether one has ever
             // completed is then the difference between "you have not looked
             // yet" and "there is genuinely nothing there".
-            val failure = lastOutcomes.entries.firstOrNull { it.value is OriginOutcome.Failed }
+            val failure = lastOutcomes.entries.firstOrNull { it.key in allOrigins && it.value is OriginOutcome.Failed }
             releasesEmptyState.text = when {
+                catalogRefreshFailed -> getString(R.string.catalog_refresh_failed)
                 failure != null -> {
                     val reason = failureText((failure.value as OriginOutcome.Failed).reason)
                     getString(R.string.releases_unavailable, getString(R.string.catalog_origin_failure, failure.key, reason))
@@ -523,7 +524,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                 moreAdventurous.isNotEmpty() -> streamEmptyMessage(moreAdventurous)
                 else -> getString(R.string.releases_none_published)
             }
-            renderStreamSwitchActions(if (failure == null) moreAdventurous else emptyList())
+            renderStreamSwitchActions(if (!catalogRefreshFailed && failure == null) moreAdventurous else emptyList())
         } else {
             releasesEmptyState.visibility = View.GONE
             renderStreamSwitchActions(emptyList())
