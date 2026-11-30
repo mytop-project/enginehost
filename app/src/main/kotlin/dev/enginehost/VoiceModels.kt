@@ -11,6 +11,8 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -185,7 +187,12 @@ object VoiceModels {
     internal fun unpack(input: InputStream, into: File) {
         val buffered = BufferedInputStream(input, 1 shl 16)
         buffered.mark(8)
-        val head = ByteArray(6).also { buffered.read(it) }
+        val head = ByteArray(6)
+        try {
+            DataInputStream(buffered).readFully(head)
+        } catch (error: EOFException) {
+            throw IOException("The voice archive is empty or incomplete.", error)
+        }
         buffered.reset()
         val decompressed: InputStream = when {
             head[0] == 'B'.code.toByte() && head[1] == 'Z'.code.toByte() && head[2] == 'h'.code.toByte() -> BZip2CompressorInputStream(buffered)
