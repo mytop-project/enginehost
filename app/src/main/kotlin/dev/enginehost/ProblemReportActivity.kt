@@ -111,7 +111,10 @@ class ProblemReportActivity : EnginehostActivity() {
                 }
             }
         }
-        val combined = report.logSections(crash) { section ->
+        val launchFailure = intent.getStringExtra(EXTRA_LAUNCH_FAILURE)?.takeIf { it.isNotBlank() }?.let {
+            getString(R.string.report_launch_failure, ProblemReport.scrub(it, File(intent.getStringExtra(EXTRA_PATH).orEmpty())))
+        }
+        val combined = report.logSections(crash ?: launchFailure) { section ->
             getString(
                 when (section) {
                     ProblemReport.Section.ENGINE -> R.string.report_engine_heading
@@ -201,6 +204,7 @@ class ProblemReportActivity : EnginehostActivity() {
     companion object {
         const val EXTRA_PATH = "path"
         private const val EXTRA_CRASH_REASON = "crashReason"
+        private const val EXTRA_LAUNCH_FAILURE = "launchFailure"
         private const val EXTRA_CRASH_TRACE = "crashTrace"
         private const val EXTRA_CRASH_BEFORE_START = "crashBeforeStart"
         private const val EXTRA_SYMPTOM = "symptom"
@@ -226,9 +230,11 @@ class ProblemReportActivity : EnginehostActivity() {
             beforeStart: Boolean = false,
             /** The symptom to start on ([SYMPTOM_BLACK_SCREEN]...), when the caller knows it. */
             symptom: Int? = null,
+            launchFailure: String? = null,
         ): Intent = Intent(context, ProblemReportActivity::class.java).apply {
             gameFolder?.let { putExtra(EXTRA_PATH, it.absolutePath) }
             symptom?.let { putExtra(EXTRA_SYMPTOM, it) }
+            launchFailure?.let { putExtra(EXTRA_LAUNCH_FAILURE, it) }
             crashReason?.let {
                 putExtra(EXTRA_CRASH_REASON, it)
                 putExtra(EXTRA_CRASH_TRACE, crashTrace.orEmpty())

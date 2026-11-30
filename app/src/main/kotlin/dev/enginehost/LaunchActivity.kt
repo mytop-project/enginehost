@@ -520,7 +520,13 @@ class LaunchActivity : EnginehostActivity() {
     }
 
     private fun report() {
-        startActivity(ProblemReportActivity.intent(this, gameFolder, lastCrash?.reason, lastCrash?.trace, beforeStart = !runtimeCovered))
+        startActivity(
+            ProblemReportActivity.intent(
+                this, gameFolder, lastCrash?.reason, lastCrash?.trace,
+                beforeStart = !runtimeCovered,
+                launchFailure = findViewById<TextView>(R.id.launchStatus).text.toString(),
+            ),
+        )
     }
 
     /**
