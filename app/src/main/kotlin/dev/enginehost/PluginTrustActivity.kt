@@ -424,8 +424,11 @@ class PluginTrustActivity : EnginehostActivity() {
             button.setText(R.string.reinstalling)
             Async.load(this, work = {
                 runCatching {
-                    PluginInstaller.installQuietly(this, replacement)
-                    runCatching { PluginRegistry.uninstall(this, plugin) }.getOrDefault(false)
+                    val installed = PluginInstaller.installQuietly(this, replacement)
+                    runCatching {
+                        installed.directory.canonicalFile == plugin.directory.canonicalFile ||
+                            PluginRegistry.uninstall(this, plugin)
+                    }.getOrDefault(false)
                 }
             }) { result ->
                 updating = false
