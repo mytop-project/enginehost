@@ -7,6 +7,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -221,14 +222,23 @@ class PluginCatalogCache(private val context: Context) {
             JSONArray().apply { plugins.forEach { put(it.toJson()) } },
         )
         etag?.let { root.put("etag", it) }
-        file(origin).writeText(root.toString())
-        synchronized(decoded) { decoded.remove(file(origin).path) }
+        val target = file(origin)
+        val pending = File.createTempFile("catalog-", ".tmp", directory)
+        try {
+            pending.writeText(root.toString())
+            synchronized(decoded) {
+                if (!pending.renameTo(target)) throw IOException("Could not replace the saved core catalog")
+                decoded.remove(target.path)
+            }
+        } finally {
+            pending.delete()
+        }
         // A stored catalog can change what droidtop may offer to install (EngineCores).
         EngineCores.reportChanged(context)
     }
 
     /** When a catalog was last stored, in ms since the epoch, 0 when none is. */
-    fun storedAtMs(): Long = directory.listFiles()?.maxOfOrNull { it.lastModified() } ?: 0L
+    fun storedAtMs(): Long = directory.listFiles()?.asSequence()?.filter { it.extension == "json" }?.maxOfOrNull { it.lastModified() } ?: 0L
 
     /** The validator stored with this origin's catalog, if it has one. */
     fun etag(origin: String): String? = runCatching {
