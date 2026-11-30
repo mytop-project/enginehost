@@ -208,7 +208,7 @@ object GameRunner {
     }
 
     /** The catalog, offering an engine for [gameFolder], whose install resumes the pending launch. */
-    private fun catalogFor(context: Context, gameFolder: File, launchJson: String?, autoInstall: Boolean): Intent =
+    internal fun catalogFor(context: Context, gameFolder: File, launchJson: String?, autoInstall: Boolean): Intent =
         Intent(context, PluginCatalogActivity::class.java).apply {
             putExtra(PendingPluginLaunchStore.EXTRA_RESUMES, true)
             putExtra(PluginCatalogActivity.EXTRA_GAME_PATH, gameFolder.absolutePath)

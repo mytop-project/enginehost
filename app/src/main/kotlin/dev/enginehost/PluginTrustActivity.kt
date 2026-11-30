@@ -47,10 +47,26 @@ class PluginTrustActivity : EnginehostActivity() {
         emptyState = findViewById(R.id.emptyState)
         openCatalogButton = findViewById(R.id.openCatalogButton)
         updatesPanel = findViewById(R.id.updatesPanel)
-        openCatalogButton.setOnClickListener {
-            startActivity(Intent(this, PluginCatalogActivity::class.java))
-        }
+        openCatalogButton.setOnClickListener { openCatalog() }
         sayWhyALaunchStopped()
+    }
+
+    private fun openCatalog() {
+        if (!intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
+            startActivity(Intent(this, PluginCatalogActivity::class.java))
+            return
+        }
+        openCatalogButton.isEnabled = false
+        Async.load(this, work = { PendingPluginLaunchStore(this).peek() }, failed = {
+            openCatalogButton.isEnabled = true
+            startActivity(Intent(this, PluginCatalogActivity::class.java))
+        }) { pending ->
+            openCatalogButton.isEnabled = true
+            val catalog = pending?.let {
+                GameRunner.catalogFor(this, java.io.File(it.gamePath), it.callerConfig, autoInstall = false)
+            } ?: Intent(this, PluginCatalogActivity::class.java)
+            startActivity(catalog)
+        }
     }
 
     /**
