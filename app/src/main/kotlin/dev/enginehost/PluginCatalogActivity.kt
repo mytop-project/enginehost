@@ -609,11 +609,15 @@ class PluginCatalogActivity : EnginehostActivity() {
                 },
                 onError = { message ->
                     installing.remove(nextToInstall.bundleId)
-                    if (!refreshing) statusText.text = message
+                    if (!refreshing && bulkInstallProgress == null) statusText.text = message
                     renderReleases()
                     toast(message)
                 },
-                onStatus = { status -> Async.onMain(this) { if (!refreshing) statusText.text = status.text } },
+                onStatus = { status ->
+                    Async.onMain(this) {
+                        if (!refreshing && bulkInstallProgress == null) statusText.text = status.text
+                    }
+                },
             )
         } else if (
             autoInstall && requestedConfig != null &&
@@ -812,12 +816,12 @@ class PluginCatalogActivity : EnginehostActivity() {
                             } else {
                                 renderReleases()
                             }
-                            if (!refreshing) statusText.text = message
+                            if (!refreshing && bulkInstallProgress == null) statusText.text = message
                             toast(message)
                         },
                         onStatus = { status ->
                             Async.onMain(this@PluginCatalogActivity) {
-                                if (!refreshing) statusText.text = status.text
+                                if (!refreshing && bulkInstallProgress == null) statusText.text = status.text
                             }
                         },
                     )
