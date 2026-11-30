@@ -206,11 +206,7 @@ class SavesSheet(
             failureAction = R.string.saves_choose_another_folder to ::pickDestination,
         ) { count ->
             val name = activity.getString(R.string.saves_copy_folder, game.name)
-            val (target, copied) = try {
-                SaveBackups.copyTo(saves.sources, destination, name, count)
-            } catch (error: SaveBackups.NoSavesCopied) {
-                return@run activity.getString(R.string.saves_none_exported) + skippedNote(error.skipped)
-            }
+            val (target, copied) = SaveBackups.copyTo(saves.sources, destination, name, count)
             val summary = activity.resources.getQuantityString(
                 R.plurals.saves_copied, copied.files, copied.files, target.absolutePath,
             )
@@ -260,6 +256,7 @@ class SavesSheet(
                 when (error) {
                     is SaveBackups.BackupUnavailable -> activity.getString(R.string.saves_restore_backup_unavailable)
                     is SaveBackups.SafetyBackupFailed -> ErrorText.of(activity, error, R.string.saves_restore_safety_failed)
+                    is SaveBackups.NoSavesCopied -> activity.getString(R.string.saves_none_exported) + skippedNote(error.skipped)
                     else -> ErrorText.of(activity, error, failure)
                 }
             }
