@@ -181,15 +181,18 @@ class SavesSheet(
             launcher?.unregister()
             if (result.resultCode != Activity.RESULT_OK) return@register
             val uri = result.data?.data
-            Async.load(activity, work = { uri?.let { StorageFolder.absolutePath(it) } }) { destination ->
+            fun chooseAnotherFolder() {
+                Sheet(activity).title(R.string.saves_copy)
+                    .message(R.string.choose_shared_storage_folder)
+                    .choice(R.string.saves_choose_another_folder) { pickDestination() }
+                    .choice(android.R.string.cancel) {}
+                    .show()
+            }
+            Async.load(activity, work = { uri?.let { StorageFolder.absolutePath(it) } }, failed = { chooseAnotherFolder() }) { destination ->
                 if (destination != null) {
                     exportTo(destination)
                 } else {
-                    Sheet(activity).title(R.string.saves_copy)
-                        .message(R.string.choose_shared_storage_folder)
-                        .choice(R.string.saves_choose_another_folder) { pickDestination() }
-                        .choice(android.R.string.cancel) {}
-                        .show()
+                    chooseAnotherFolder()
                 }
             }
         }
