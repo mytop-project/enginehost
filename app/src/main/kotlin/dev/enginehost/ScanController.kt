@@ -68,6 +68,7 @@ object ScanController {
         val summary: GameScanner.Summary? = null,
         val scanFailed: Boolean = false,
         val measurementStopped: Boolean = false,
+        val measurementFailed: Boolean = false,
     )
 
     fun interface Observer {
@@ -136,14 +137,20 @@ object ScanController {
             val summary = state.summary
             // A scan that stopped or could not read its root has no fresh results to measure.
             val rootUnreadable = summary?.directoriesExamined == 1 && summary.unreadable > 0
-            if (!stopRequested && !rootUnreadable) {
-                scan.getOrNull()?.let { library -> runCatching { measure(library, rootPath, summary) } }
+            val measurementFailure = if (!stopRequested && !rootUnreadable) {
+                scan.getOrNull()?.let { library ->
+                    runCatching { measure(library, rootPath, summary) }.exceptionOrNull()
+                }
+            } else null
+            measurementFailure?.let {
+                android.util.Log.w("enginehost-scan", "Could not finish measuring folder sizes", it)
             }
             synchronized(this) { scanner = null }
             publish(state.copy(
                 phase = Phase.IDLE,
                 scanFailed = scan.isFailure,
                 measurementStopped = stopRequested && state.phase == Phase.MEASURING,
+                measurementFailed = measurementFailure != null,
             ))
         }.apply {
             isDaemon = true
