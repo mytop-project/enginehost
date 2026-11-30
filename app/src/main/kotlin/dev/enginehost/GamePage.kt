@@ -123,6 +123,8 @@ class GamePage(
     fun refresh() {
         val game = folder ?: return
         val current = ++generation
+        val retry = root.findViewById<Button>(R.id.retryGameDetails)
+        retry.visibility = View.GONE
         showFolderLine()
         showTitle(game, null)
         Async.run {
@@ -139,6 +141,8 @@ class GamePage(
                 Async.onMain(activity) {
                     if (folder != game || current != generation) return@onMain
                     playButton.isEnabled = false
+                    retry.visibility = View.VISIBLE
+                    retry.setOnClickListener { refresh() }
                     root.findViewById<TextView>(R.id.gameStatus).apply {
                         text = ErrorText.of(activity, error, R.string.game_details_failed)
                         visibility = View.VISIBLE

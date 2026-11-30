@@ -144,6 +144,14 @@
         </FrameLayout>
 
         <Button
+            android:id="@+id/retryGameDetails"
+            style="@style/Widget.Enginehost.Button.Tonal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/game_details_retry"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/playButton"
             style="@style/Widget.Enginehost.Button"
             android:layout_width="match_parent"
