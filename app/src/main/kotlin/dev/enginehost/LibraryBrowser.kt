@@ -66,6 +66,7 @@ class LibraryBrowser(
     }
     private val generation = AtomicInteger()
     private val adapter = RowAdapter()
+    private val retryLoad = activity.findViewById<Button>(R.id.retryLibraryLoad)
     private var lastReload = 0L
     private var reloadScheduled = false
     private var applyingText = false
@@ -75,6 +76,7 @@ class LibraryBrowser(
     private var pendingFirst: Int? = null
 
     init {
+        retryLoad.setOnClickListener { reload() }
         grid.adapter = adapter
         // Columns follow the width the grid really has, now and after every resize or rotation.
         val minColumn = activity.resources.getDimensionPixelSize(R.dimen.eh_card_min_width)
@@ -150,6 +152,7 @@ class LibraryBrowser(
     fun shownRows(): List<GameRow> = adapter.rows
 
     fun reload() {
+        retryLoad.isEnabled = false
         val gen = generation.incrementAndGet()
         val query = filter
         lastReload = System.currentTimeMillis()
@@ -176,6 +179,8 @@ class LibraryBrowser(
                     val message = if (hasRows) R.string.library_refresh_failed else R.string.library_load_failed
                     status.text = ErrorText.of(activity, error, message)
                     status.visibility = View.VISIBLE
+                    retryLoad.visibility = View.VISIBLE
+                    retryLoad.isEnabled = true
                 }
             }
         }
@@ -240,6 +245,7 @@ class LibraryBrowser(
     private class Loaded(val rows: List<GameRow>, val supports: List<Support>, val total: Int)
 
     private fun render(loaded: Loaded) {
+        retryLoad.visibility = View.GONE
         val keep = selectedRow()?.path
         total = loaded.total
         adapter.submit(loaded.rows, loaded.supports)

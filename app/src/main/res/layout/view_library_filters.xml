@@ -46,4 +46,12 @@
         android:textAppearance="@style/TextAppearance.Enginehost.Caption"
         android:visibility="gone" />
 
+    <Button
+        android:id="@+id/retryLibraryLoad"
+        style="@style/Widget.Enginehost.Button.Tonal"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/library_filter_retry"
+        android:visibility="gone" />
+
 </LinearLayout>
