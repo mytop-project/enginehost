@@ -134,8 +134,11 @@ object ScanController {
             }
             scan.exceptionOrNull()?.let { android.util.Log.w("enginehost-scan", "Folder scan failed", it) }
             val summary = state.summary
-            // A stopped scan does not go on to measure sizes.
-            if (!stopRequested) scan.getOrNull()?.let { library -> runCatching { measure(library, rootPath, summary) } }
+            // A scan that stopped or could not read its root has no fresh results to measure.
+            val rootUnreadable = summary?.directoriesExamined == 1 && summary.unreadable > 0
+            if (!stopRequested && !rootUnreadable) {
+                scan.getOrNull()?.let { library -> runCatching { measure(library, rootPath, summary) } }
+            }
             synchronized(this) { scanner = null }
             publish(state.copy(
                 phase = Phase.IDLE,
