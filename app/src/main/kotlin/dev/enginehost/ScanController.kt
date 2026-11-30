@@ -217,16 +217,15 @@ object ScanController {
                 if (stopRequested) break@measureFolders
                 val target = File(path)
                 val size = try {
-                    FolderSize.measure(target, requireComplete = true) { stopRequested }
-                } catch (_: IOException) {
+                    val bytes = FolderSize.measure(target, requireComplete = true) { stopRequested }
+                    if (!target.exists()) throw IOException("Path is unavailable: $path")
+                    bytes
+                } catch (failure: Exception) {
+                    if (failure !is IOException && failure !is SecurityException) throw failure
                     incompleteMeasurements = true
                     continue
                 }
                 if (stopRequested) break@measureFolders
-                if (!target.exists()) {
-                    incompleteMeasurements = true
-                    continue
-                }
                 library.setSize(path, size)
                 measured++
                 if (measured % 5 == 0) publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))
