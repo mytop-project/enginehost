@@ -18,6 +18,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
@@ -245,7 +248,12 @@ object VoiceModels {
                     continue
                 }
                 target.parentFile?.mkdirs()
-                FileOutputStream(target).use { output ->
+                val stream = try {
+                    Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+                } catch (error: FileAlreadyExistsException) {
+                    throw IOException("The voice archive contains more than one entry for $name.", error)
+                }
+                stream.use { output ->
                     val buffer = ByteArray(1 shl 16)
                     while (true) {
                         val read = archive.read(buffer)
