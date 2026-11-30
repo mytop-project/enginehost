@@ -323,14 +323,12 @@ class GameScanner(
             }
         }
         synchronized(lock) { flush() }
-        if (dropped.isNotEmpty() && writeFailure == null) {
+        // An incomplete scan cannot safely remove older results or archive rows.
+        fun canPrune() = !stopped.get() && !cancelled && unreadable.get() == 0 && writeFailure == null
+        if (dropped.isNotEmpty() && canPrune()) {
             runCatching { store.remove(dropped) }.onFailure { writeFailure = it }
         }
-        // Keep previous results if the scan could not read or record everything it visited.
-        store.finishRun(
-            runId, rootPath,
-            complete = !stopped.get() && !cancelled && unreadable.get() == 0 && writeFailure == null,
-        )
+        store.finishRun(runId, rootPath, complete = canPrune())
         writeFailure?.let { throw it }
         synchronized(lock) {
             listener.onFinished(
