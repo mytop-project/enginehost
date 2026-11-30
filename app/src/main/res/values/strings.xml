@@ -354,6 +354,7 @@
     <string name="voices_download_message">Voices from the sherpa-onnx project (Kokoro, Apache-2.0), checked against the file Enginehost expects. They stay on this device.</string>
     <string name="voices_downloading">%1$s of %2$s</string>
     <string name="voices_supply">Add your own voice files</string>
+    <string name="voices_choose_archive">Choose another archive</string>
     <string name="voices_no_picker">This device has no file picker.</string>
     <string name="voices_unpacking">Unpacking the voices…</string>
     <string name="voices_install_continues">You can close this window. Installation will continue.</string>

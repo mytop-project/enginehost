@@ -133,10 +133,15 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
                 .firstOrNull { filename.endsWith(it, ignoreCase = true) }.orEmpty()
             val name = filename.dropLast(suffix.length).trim().ifBlank { activity.getString(R.string.voices_own) }
             VoiceModels.supply(activity.applicationContext, uri, name).also { text.voiceModel = it.id }
-        }) { result -> finish(sheet, result, ::supply) }
+        }) { result -> finish(sheet, result, R.string.voices_choose_archive, ::supply) }
     }
 
-    private fun finish(sheet: android.app.Dialog, result: Result<VoiceModels.Installed>, retry: () -> Unit) {
+    private fun finish(
+        sheet: android.app.Dialog,
+        result: Result<VoiceModels.Installed>,
+        retryLabel: Int = R.string.plugin_updates_load_retry,
+        retry: () -> Unit,
+    ) {
         runCatching { sheet.dismiss() }
         result.onSuccess { model ->
             changed()
@@ -145,7 +150,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
             Sheet(activity).warning().title(R.string.voices_failed)
                 .message(error.message ?: error.javaClass.simpleName)
                 .choice(R.string.close) {}
-                .choice(R.string.plugin_updates_load_retry, pick = retry)
+                .choice(retryLabel, pick = retry)
                 .show()
         }
     }
