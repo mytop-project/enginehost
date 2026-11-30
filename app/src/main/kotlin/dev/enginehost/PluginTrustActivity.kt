@@ -291,23 +291,20 @@ class PluginTrustActivity : EnginehostActivity() {
         buttons.forEach { it.isEnabled = false }
         pressed.setText(R.string.updating)
         Async.load(this, work = {
-            var failed = 0
-            var lastError = ""
-            updates.forEach { update ->
-                runCatching { PluginInstaller.installQuietly(this, update) }.onFailure {
-                    failed++
-                    lastError = ErrorText.of(this, it, R.string.core_install_failed)
-                }
+            updates.mapNotNull { update ->
+                val error = runCatching { PluginInstaller.installQuietly(this, update) }.exceptionOrNull()
+                    ?: return@mapNotNull null
+                val name = update.manifest.component?.let { EngineNames.component(this, it) } ?: lineName(update.info)
+                getString(R.string.update_failure_entry, name, ErrorText.of(this, error, R.string.core_install_failed))
             }
-            failed to lastError
         }, failed = { error ->
             updating = false
             showUpdateFailure(ErrorText.of(this, error, R.string.core_install_failed))
             render()
-        }) { (failed, lastError) ->
+        }) { failures ->
             updating = false
-            if (failed > 0) {
-                showUpdateFailure(getString(R.string.updates_done, updates.size - failed, failed, lastError))
+            if (failures.isNotEmpty()) {
+                showUpdateFailure(getString(R.string.updates_done, updates.size - failures.size, failures.size, failures.joinToString("\n")))
             } else {
                 val message = resources.getQuantityString(R.plurals.updates_succeeded, updates.size, updates.size)
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
