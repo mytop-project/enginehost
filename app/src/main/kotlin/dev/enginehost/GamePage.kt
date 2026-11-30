@@ -26,7 +26,7 @@ class GamePage(
     private val root: View,
     /** Called after the game was taken off the list. */
     private val onRemoved: () -> Unit,
-    private val onPictureChanged: () -> Unit = {},
+    private val onLibraryChanged: () -> Unit = {},
 ) {
     private var folder: File? = null
 
@@ -257,6 +257,7 @@ class GamePage(
             }
         }) {
             favouriteWrites.remove(game)
+            onLibraryChanged()
             if (folder == game) {
                 showFavourite(mark)
                 refresh()
@@ -302,7 +303,7 @@ class GamePage(
                 if (failure != null) {
                     Toast.makeText(activity, ErrorText.of(activity, failure, R.string.picture_unusable), Toast.LENGTH_LONG).show()
                 } else {
-                    onPictureChanged()
+                    onLibraryChanged()
                 }
                 refresh()
             }
@@ -314,7 +315,7 @@ class GamePage(
         Async.load(activity, work = { GameArt.clearChosen(activity.applicationContext, game) }, failed = {
             Toast.makeText(activity, R.string.picture_remove_failed, Toast.LENGTH_LONG).show()
         }) {
-            onPictureChanged()
+            onLibraryChanged()
             refresh()
         }
     }

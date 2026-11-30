@@ -124,7 +124,7 @@ class MainActivity : EnginehostActivity() {
                 closePane()
                 browser.reload()
             },
-            onPictureChanged = { browser.reloadSoon() },
+            onLibraryChanged = { browser.reloadSoon() },
         )
         savedInstanceState?.getString(STATE_PANE_GAME)?.let { showInPane(File(it), focus = false) }
     }
