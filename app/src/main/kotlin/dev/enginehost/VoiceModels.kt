@@ -41,6 +41,7 @@ object VoiceModels {
 
     /** One installed model: where it is and what it holds. */
     data class Installed(val id: String, val label: String, val folder: File, val layout: VoiceModelLayout, val supplied: Boolean)
+    data class InventoryEntry(val id: String, val label: String, val model: Installed?)
 
     val OFFERED = listOf(
         Offered(
@@ -62,11 +63,18 @@ object VoiceModels {
     private fun root(context: Context) = File(context.filesDir, "voices")
 
     /** Installed directories, including unavailable models that the user can still remove. */
-    fun installed(context: Context): Map<String, Installed?> =
+    fun installed(context: Context): List<InventoryEntry> =
         root(context).listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }
-            .map { it.name to read(it) }
-            .sortedBy { (id, model) -> (model?.label ?: id).lowercase() }
-            .toMap()
+            .map { folder ->
+                val model = read(folder)
+                val label = model?.label
+                    ?: OFFERED.firstOrNull { it.id == folder.name }?.let { context.getString(it.label) }
+                    ?: runCatching { JSONObject(File(folder, DESCRIPTOR).readText()).optString("label") }
+                        .getOrNull()?.takeIf(String::isNotBlank)
+                    ?: folder.name
+                InventoryEntry(folder.name, label, model)
+            }
+            .sortedBy { it.label.lowercase() }
 
     fun find(context: Context, id: String): Installed? =
         File(root(context), id).takeIf { it.isDirectory && id.isNotBlank() && '/' !in id && !id.startsWith(".") }?.let(::read)

@@ -55,7 +55,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
 
     /** Which voices read: the device's own, or an installed model; and getting or removing models. */
     fun choose() = Async.load(activity, { VoiceModels.installed(activity) }) { inventory ->
-        val installed = inventory.values.filterNotNull()
+        val installed = inventory.mapNotNull { it.model }
         val selectedModel = text.voiceModel
         val modelUnavailable = selectedModel.isNotEmpty() && installed.none { it.id == selectedModel }
         val message = if (modelUnavailable) R.string.voices_model_unavailable else R.string.voices_message
@@ -155,12 +155,9 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
         }
     }
 
-    private fun remove(inventory: Map<String, VoiceModels.Installed?>) {
+    private fun remove(inventory: List<VoiceModels.InventoryEntry>) {
         Sheet(activity).title(R.string.voices_remove).apply {
-            inventory.forEach { (id, model) ->
-                val label = model?.label
-                    ?: VoiceModels.OFFERED.firstOrNull { it.id == id }?.let { activity.getString(it.label) }
-                    ?: id
+            inventory.forEach { (id, label, model) ->
                 choice(label, detail = model?.let(::describe) ?: activity.getString(R.string.voices_unreadable)) {
                     removeModel(id)
                 }
