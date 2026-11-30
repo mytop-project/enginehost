@@ -161,7 +161,11 @@ object VoiceModels {
      */
     private fun install(context: Context, id: String, label: String, archive: InputStream, supplied: Boolean): Installed {
         val root = root(context).apply { mkdirs() }
-        val staging = File(root, ".$id.staging").apply { deleteRecursively(); mkdirs() }
+        val staging = File(root, ".$id.staging")
+        if (staging.exists() && !staging.deleteRecursively()) {
+            throw IOException("Enginehost could not clear the previous voice installation files.")
+        }
+        if (!staging.mkdirs()) throw IOException("Enginehost could not prepare storage for the voice model.")
         try {
             unpack(archive, staging)
             // The model's folder: where its .onnx and tokens.txt are, at the top or one folder down,
