@@ -346,6 +346,7 @@
     <string name="voices_message">Which voices read games aloud. Voices on the device give each character a voice of their own, female and male. They are downloaded once, or you can add your own.</string>
     <string name="voices_device">This device\'s voices</string>
     <string name="voices_device_detail">No download. Characters differ by pitch</string>
+    <string name="voices_device_fallback">Using device voices because the model is unavailable</string>
     <string name="voices_model_unavailable">The selected model is unavailable. Enginehost will use the device voices.</string>
     <string name="voices_model_genders">%1$s · %2$d voices, %3$d female, %4$d male</string>
     <string name="voices_model_count">%1$s · %2$d voices</string>

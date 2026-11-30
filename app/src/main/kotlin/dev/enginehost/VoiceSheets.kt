@@ -39,7 +39,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     fun describe(): String {
         val id = text.voiceModel
         if (id.isEmpty()) return activity.getString(R.string.voices_device)
-        return VoiceModels.find(activity, id)?.let { describe(it) } ?: activity.getString(R.string.voices_device)
+        return VoiceModels.find(activity, id)?.let { describe(it) } ?: activity.getString(R.string.voices_device_fallback)
     }
 
     private fun describe(model: VoiceModels.Installed): String {
