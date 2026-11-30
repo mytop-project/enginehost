@@ -99,7 +99,9 @@ class PluginCatalogActivity : EnginehostActivity() {
     /** Leaving the catalog a launch stopped at, with no install running, ends that launch. */
     override fun onDestroy() {
         if (::releaseList.isInitialized) releaseRows.cancel()
-        if (isFinishing && intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false) && !PluginInstaller.isInstalling()) {
+        val returnsToApproval = intent.getBooleanExtra(EXTRA_RETURN_TO_APPROVAL, false)
+        val resumesLaunch = intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)
+        if (isFinishing && !returnsToApproval && resumesLaunch && !PluginInstaller.isInstalling()) {
             PendingPluginLaunchStore(this).clear()
         }
         super.onDestroy()
@@ -1049,6 +1051,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         private const val PROGRESS_STEPS = 1000
 
         const val EXTRA_GAME_PATH = "dev.enginehost.catalog.GAME_PATH"
+        internal const val EXTRA_RETURN_TO_APPROVAL = "dev.enginehost.catalog.RETURN_TO_APPROVAL"
         const val EXTRA_CALLER_CONFIG = "dev.enginehost.catalog.CALLER_CONFIG"
         const val EXTRA_AUTOINSTALL = "dev.enginehost.catalog.AUTOINSTALL"
         private const val REQUEST_BUNDLE_FILE = 4711

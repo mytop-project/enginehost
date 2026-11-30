@@ -64,6 +64,7 @@ class PluginTrustActivity : EnginehostActivity() {
             openCatalogButton.isEnabled = true
             val catalog = pending?.let {
                 GameRunner.catalogFor(this, java.io.File(it.gamePath), it.callerConfig, autoInstall = false)
+                    .putExtra(PluginCatalogActivity.EXTRA_RETURN_TO_APPROVAL, true)
             } ?: Intent(this, PluginCatalogActivity::class.java)
             startActivity(catalog)
         }
