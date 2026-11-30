@@ -82,6 +82,7 @@ object ScanController {
         val measurementStopped: Boolean = false,
         val measurementFailed: Boolean = false,
         val stopping: Boolean = false,
+        val rootUnavailable: Boolean = false,
     )
 
     fun interface Observer {
@@ -126,6 +127,10 @@ object ScanController {
         val rootPath = root.path
         publish(State(Phase.SCANNING, rootPath))
         Thread {
+            if (!root.isDirectory) {
+                publish(State(Phase.IDLE, rootPath, rootUnavailable = true))
+                return@Thread
+            }
             val scan = runCatching {
                 val library = GameLibraryStore(app)
                 val active = GameScanner(EngineRegistryStore.rows(app), store = library)

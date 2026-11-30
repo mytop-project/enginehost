@@ -89,7 +89,7 @@ class GameScanActivity : EnginehostActivity() {
         cancelButton.setOnClickListener { ScanController.stop() }
         addAllButton.setOnClickListener { addShown() }
 
-        val requested = intent.getStringExtra(EXTRA_PATH)?.let { File(it).absoluteFile }?.takeIf { it.isDirectory }
+        val requested = intent.getStringExtra(EXTRA_PATH)?.takeIf(String::isNotBlank)?.let { File(it).absoluteFile }
         val restoredRoot = savedInstanceState?.getString(STATE_SCAN_ROOT)
         val activeRoot = ScanController.state.root
         when {
@@ -249,6 +249,7 @@ class GameScanActivity : EnginehostActivity() {
         val summary = state.summary
         val text = when {
             state.stopping -> getString(R.string.scan_stopping)
+            state.rootUnavailable -> getString(R.string.scan_failed)
             state.scanFailed -> getString(R.string.scan_run_failed)
             state.measurementFailed -> getString(R.string.scan_measurement_failed)
             state.measurementStopped -> getString(R.string.scan_measurement_stopped, state.found, state.measured)
