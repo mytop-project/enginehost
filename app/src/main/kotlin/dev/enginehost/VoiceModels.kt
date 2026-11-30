@@ -124,7 +124,7 @@ object VoiceModels {
                         val read = input.read(buffer)
                         if (read < 0) break
                         total += read
-                        if (total > offered.bytes) throw IOException("The download is larger than the file pinned")
+                        if (total > offered.bytes) throw IOException("The voice download is larger than expected.")
                         output.write(buffer, 0, read)
                         digest.update(buffer, 0, read)
                         progress(total)
@@ -132,7 +132,10 @@ object VoiceModels {
                 }
             }
             val got = digest.digest().joinToString("") { "%02x".format(it) }
-            if (got != offered.sha256) throw IOException("The download is not the file pinned")
+            if (got != offered.sha256) {
+                if (partial.length() < offered.bytes) throw IOException("The voice download ended before all bytes arrived.")
+                throw IOException("The voice download failed its integrity check.")
+            }
             return partial.inputStream().use { install(context, offered.id, context.getString(offered.label), it, supplied = false) }
         } finally {
             partial.delete()
