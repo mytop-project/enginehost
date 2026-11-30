@@ -473,9 +473,11 @@ class PluginTrustActivity : EnginehostActivity() {
     private fun reinstall(plugin: InstalledPlugin, replacement: AvailablePlugin, button: Button? = null) {
         confirmUpdate(listOf(replacement)) {
             updating = true
-            button?.apply {
-                isEnabled = false
-                setText(R.string.reinstalling)
+            if (button == null) {
+                Toast.makeText(this, R.string.reinstalling, Toast.LENGTH_SHORT).show()
+            } else {
+                button.isEnabled = false
+                button.setText(R.string.reinstalling)
             }
             Async.load(this, work = {
                 runCatching {
@@ -492,6 +494,7 @@ class PluginTrustActivity : EnginehostActivity() {
                     onFailure = { ErrorText.of(this, it, R.string.core_install_failed) },
                 )
                 if (message != null) showPluginChangeFailure(message)
+                else Toast.makeText(this, R.string.plugin_reinstalled, Toast.LENGTH_SHORT).show()
                 render()
             }
         }
