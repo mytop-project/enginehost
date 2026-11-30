@@ -52,6 +52,7 @@ class MainActivity : EnginehostActivity() {
     private var page: GamePage? = null
     private var pageView: View? = null
     private var paneGeneration = 0
+    private var paneRefreshGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -174,11 +175,13 @@ class MainActivity : EnginehostActivity() {
 
     private fun refreshGamePane() {
         page?.game?.let { game ->
-            val generation = ++paneGeneration
+            val selection = paneGeneration
+            val refresh = ++paneRefreshGeneration
+            fun isCurrent() = selection == paneGeneration && refresh == paneRefreshGeneration
             Async.load(this, work = { library.isAdded(game) }, failed = {
-                if (generation == paneGeneration) page?.refresh()
+                if (isCurrent()) page?.refresh()
             }) { added ->
-                if (generation != paneGeneration) return@load
+                if (!isCurrent()) return@load
                 if (added) page?.refresh() else {
                     closePane()
                     selectPrimaryAction()
