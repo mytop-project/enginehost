@@ -45,12 +45,12 @@ object DroidtopLibrary {
         if (!data.optBoolean("ready", true)) return false
         val games = data.optJSONArray("games") ?: return false
         val listed = (0 until games.length()).mapNotNull { games.optJSONObject(it)?.optString("path") }
-            .filter { it.isNotBlank() && File(it).isDirectory }.toSet()
+            .filter { it.isNotBlank() }.toSet()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val registered = prefs.getStringSet(REGISTERED, emptySet()).orEmpty().toMutableSet()
         val store = GameLibraryStore(context)
         val onHome = store.addedPaths()
-        val added = (listed - onHome).toList()
+        val added = (listed - onHome).filter { File(it).isDirectory }
         store.addPaths(added)
         registered += added
         val dropped = if (data.optBoolean("complete", true)) {
