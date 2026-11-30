@@ -76,6 +76,7 @@ class LibraryBrowser(
     /** The row the list was scrolled to before the screen was recreated, applied once the first list is drawn. */
     private var pendingFirst: Int? = null
     private var pendingSelection: String? = null
+    private var renderedFilter: LibraryFilter? = null
 
     init {
         retryLoad.setOnClickListener { reload() }
@@ -191,7 +192,7 @@ class LibraryBrowser(
             if (gen != generation.get()) return@background
             Async.onMain(activity) {
                 if (gen != generation.get()) return@onMain
-                result.fold(::render) { error ->
+                result.fold({ render(it, query) }) { error ->
                     val hasRows = adapter.rows.isNotEmpty()
                     val message = if (hasRows) R.string.library_refresh_failed else R.string.library_load_failed
                     empty.visibility = View.GONE
@@ -263,10 +264,12 @@ class LibraryBrowser(
 
     private class Loaded(val rows: List<GameRow>, val supports: List<Support>, val total: Int)
 
-    private fun render(loaded: Loaded) {
+    private fun render(loaded: Loaded, query: LibraryFilter) {
         retryLoad.visibility = View.GONE
         summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         val keep = pendingSelection ?: selectedRow()?.path
+        val firstVisiblePath = if (renderedFilter == query) adapter.rowAt(grid.firstVisiblePosition)?.path else null
+        renderedFilter = query
         pendingSelection = null
         total = loaded.total
         adapter.submit(loaded.rows, loaded.supports)
@@ -288,12 +291,15 @@ class LibraryBrowser(
         ) View.VISIBLE else View.GONE
         filterButton.text = if (narrowing == 0) activity.getString(R.string.filter_button) else activity.getString(R.string.filter_button_count, narrowing)
         val index = keep?.let { path -> loaded.rows.indexOfFirst { it.path == path } } ?: -1
+        val firstVisibleIndex = firstVisiblePath?.let { path -> loaded.rows.indexOfFirst { it.path == path } } ?: -1
         val restored = pendingFirst
         pendingFirst = null
         if (index >= 0) {
             grid.setSelection(index)
         } else if (restored != null && loaded.rows.isNotEmpty()) {
             grid.setSelection(restored.coerceAtMost(loaded.rows.size - 1))
+        } else if (firstVisibleIndex >= 0) {
+            grid.setSelection(firstVisibleIndex)
         }
         onLoaded()
     }
