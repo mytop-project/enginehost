@@ -320,7 +320,7 @@ object GameRunner {
 
     /**
      * After [plugin] was installed or approved: the pending launch it lets
-     * start, taken from the store, or null when there is none, it is stale,
+     * start, or null when there is none, it is stale,
      * [plugin] is not approved, or the game does not resolve to it. Reads
      * bundles; call it off the main thread.
      */
@@ -328,7 +328,7 @@ object GameRunner {
         val store = PendingPluginLaunchStore(context)
         val pending = store.peek()?.takeIf { it.requestId == requestId } ?: return null
         if (!PluginTrustStore(context).isApproved(plugin) || !resolvesWith(context, pending, plugin)) return null
-        return store.take(pending)
+        return pending
     }
 
     /** Starts [pending]'s game, as the launch that stopped for a core would have. */

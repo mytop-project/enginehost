@@ -476,11 +476,20 @@ class PluginTrustActivity : EnginehostActivity() {
         }
         // The launch that stopped here resumes only if the game now
         // resolves to this core; finding out reads bundles.
-        val requestId = intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
-        Async.load(this, work = { GameRunner.pendingLaunchFor(this, plugin, requestId) }, failed = {
-            showApprovalWithoutLaunch()
-            render()
-        }) { pending ->
+        val request = intent
+        val requestId = request.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        Async.load(this, work = {
+            if (request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
+                GameRunner.pendingLaunchFor(this, plugin, requestId)
+            } else null
+        }, failed = {
+            if (intent === request) {
+                showApprovalWithoutLaunch()
+                render()
+            }
+        }) { matching ->
+            if (intent !== request) return@load
+            val pending = matching?.let { PendingPluginLaunchStore(this).take(it) }
             if (pending != null) {
                 GameRunner.resume(this@PluginTrustActivity, pending)
                 finish()
