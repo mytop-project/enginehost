@@ -78,29 +78,22 @@ object LibraryClassifier {
     fun classifyPending(context: Context, after: String?): Pass {
         val library = GameLibraryStore(context)
         val analyzer by lazy { FolderAnalyzer(EngineRegistryStore.rows(context)) }
-        var classified = 0
+        val waiting = library.unclassified(BATCH + 1, after)
         var changed = false
-        var afterPath = after
-        while (classified < BATCH) {
-            val waiting = library.unclassified(BATCH - classified, afterPath)
-            if (waiting.isEmpty()) return Pass(changed, null)
-            afterPath = waiting.last()
-            for (path in waiting) {
-                val folder = File(path)
-                // Keep unavailable folders pending and let later paths take their place in this pass.
-                if (!folder.isDirectory) continue
-                var finding = fromConfig(context, folder)
-                if (finding == null) {
-                    val entries = DirEntries.list(folder) ?: continue
-                    val analysis = runCatching { analyzer.analyze(folder, entries, 0L, screened = false) }
-                    if (analysis.isFailure) continue
-                    finding = analysis.getOrNull()
-                }
-                if (library.classify(path, finding)) changed = true
-                classified++
+        for (path in waiting.take(BATCH)) {
+            val folder = File(path)
+            if (!folder.isDirectory) continue
+            var finding = fromConfig(context, folder)
+            if (finding == null) {
+                val entries = DirEntries.list(folder) ?: continue
+                val analysis = runCatching { analyzer.analyze(folder, entries, 0L, screened = false) }
+                if (analysis.isFailure) continue
+                finding = analysis.getOrNull()
             }
+            if (library.classify(path, finding)) changed = true
         }
-        return Pass(changed, nextAfter = afterPath)
+        val nextAfter = if (waiting.size > BATCH) waiting[BATCH - 1] else null
+        return Pass(changed, nextAfter)
     }
 
     /** A game's own config (its folder's enginehost.json, else Game setup's) is what Play runs, so it is also what the library says. */
