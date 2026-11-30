@@ -16,16 +16,24 @@ import java.util.concurrent.CopyOnWriteArrayList
 object FolderSize {
     const val MAX_ENTRIES = 200_000
 
-    fun measure(target: File, cancelled: () -> Boolean = { false }): Long {
-        if (!target.exists()) return 0L
+    fun measure(target: File, requireComplete: Boolean = false, cancelled: () -> Boolean = { false }): Long {
+        if (!target.exists()) {
+            if (requireComplete) throw IOException("Path is unavailable: $target")
+            return 0L
+        }
         if (target.isFile) return target.length()
         var total = 0L
         var entries = 0
-        runCatching {
+        var incomplete = false
+        val walk = runCatching {
             Files.walkFileTree(
                 target.toPath(),
                 object : SimpleFileVisitor<Path>() {
-                    private fun canVisit(): Boolean = !cancelled() && ++entries <= MAX_ENTRIES
+                    private fun canVisit(): Boolean {
+                        if (!cancelled() && ++entries <= MAX_ENTRIES) return true
+                        incomplete = true
+                        return false
+                    }
 
                     override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
                         if (canVisit()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
@@ -36,11 +44,15 @@ object FolderSize {
                         return FileVisitResult.CONTINUE
                     }
 
-                    // A name the storage layer cannot serve is skipped, never fatal.
-                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult =
-                        if (canVisit()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
+                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                        incomplete = true
+                        return if (canVisit()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
+                    }
                 },
             )
+        }
+        if (requireComplete && (incomplete || walk.isFailure)) {
+            throw IOException("Could not measure all entries under $target", walk.exceptionOrNull())
         }
         return total
     }
@@ -170,7 +182,7 @@ object ScanController {
     private fun measure(library: GameLibraryStore, root: String, summary: GameScanner.Summary?) {
         var measured = 0
         var lastPath: String? = null
-        var missingFolders = false
+        var incompleteMeasurements = false
         publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, 0, summary))
         measureFolders@ while (!stopRequested) {
             val batch = library.unmeasured(root, MEASURE_BATCH, afterPath = lastPath)
@@ -179,14 +191,15 @@ object ScanController {
             for (path in batch) {
                 if (stopRequested) break@measureFolders
                 val target = File(path)
-                if (!target.exists()) {
-                    missingFolders = true
+                val size = try {
+                    FolderSize.measure(target, requireComplete = true) { stopRequested }
+                } catch (_: IOException) {
+                    incompleteMeasurements = true
                     continue
                 }
-                val size = FolderSize.measure(target) { stopRequested }
                 if (stopRequested) break@measureFolders
                 if (!target.exists()) {
-                    missingFolders = true
+                    incompleteMeasurements = true
                     continue
                 }
                 library.setSize(path, size)
@@ -195,7 +208,7 @@ object ScanController {
             }
         }
         publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))
-        if (missingFolders && !stopRequested) throw IOException("Some scan results were unavailable during size measurement")
+        if (incompleteMeasurements && !stopRequested) throw IOException("Some scan results could not be fully measured")
     }
 
     private const val MEASURE_BATCH = 100
