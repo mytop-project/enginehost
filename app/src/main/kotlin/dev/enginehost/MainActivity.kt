@@ -261,7 +261,7 @@ class MainActivity : EnginehostActivity() {
     private fun upFromList(): Int = firstNotice() ?: R.id.addGamesButton
 
     /** The game a shelf card stands for, held as the card's tag so Y can play it. */
-    private class ShelfGame(val path: String)
+    private data class ShelfGame(val shelfTitle: Int, val path: String)
 
     /**
      * Home's shelves (tracker#236): Continue playing, the games played last, and Favourites, above
@@ -281,22 +281,28 @@ class MainActivity : EnginehostActivity() {
 
     private fun drawShelves(loaded: LibraryBrowser.Shelves?) {
         val container = findViewById<LinearLayout>(R.id.shelves)
+        val previousCard = currentFocus?.tag as? ShelfGame
         container.removeAllViews()
         grid.nextFocusUpId = upFromList()
-        if (loaded == null || !browser.filter.unfiltered) {
-            container.visibility = View.GONE
-            return
-        }
         val short = resources.configuration.screenHeightDp < SizeClass.SHORT_HEIGHT_DP
-        val shelves = listOf(R.string.shelf_continue to loaded.continuePlaying, R.string.shelf_favourites to loaded.favourites)
-            .filter { it.second.isNotEmpty() }
-            .let { if (short) it.take(1) else it }
+        val shelves = if (loaded != null && browser.filter.unfiltered) {
+            listOf(R.string.shelf_continue to loaded.continuePlaying, R.string.shelf_favourites to loaded.favourites)
+                .filter { it.second.isNotEmpty() }
+                .let { if (short) it.take(1) else it }
+        } else {
+            emptyList()
+        }
+        var matchingCard: View? = null
         shelves.forEach { (title, games) ->
             container.addView(
                 (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { setText(title) },
             )
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            games.forEach { game -> strip.addView(shelfCard(game, strip)) }
+            games.forEach { game ->
+                val card = shelfCard(game, strip, title)
+                if (card.tag == previousCard) matchingCard = card
+                strip.addView(card)
+            }
             container.addView(
                 HorizontalScrollView(this).apply {
                     isHorizontalScrollBarEnabled = false
@@ -307,12 +313,15 @@ class MainActivity : EnginehostActivity() {
             grid.nextFocusUpId = strip.getChildAt(0).id
         }
         container.visibility = if (shelves.isEmpty()) View.GONE else View.VISIBLE
+        if (previousCard != null && !container.isInTouchMode) {
+            (matchingCard ?: primaryAction())?.requestFocus()
+        }
     }
 
-    private fun shelfCard(game: GameRow, parent: ViewGroup): View {
+    private fun shelfCard(game: GameRow, parent: ViewGroup, shelfTitle: Int): View {
         val card = layoutInflater.inflate(R.layout.item_shelf_card, parent, false)
         card.id = View.generateViewId()
-        card.tag = ShelfGame(game.path)
+        card.tag = ShelfGame(shelfTitle, game.path)
         card.contentDescription = getString(R.string.open_game_description, game.name)
         card.findViewById<TextView>(R.id.shelfTitle).text = game.name
         GameArt.bind(card.findViewById(R.id.shelfArt), game)
