@@ -262,7 +262,15 @@ class GameScanActivity : EnginehostActivity() {
             else -> getString(R.string.scan_finished, summary.directoriesExamined, summary.found)
         }
         statusText.visibility = if (text == null) View.GONE else View.VISIBLE
-        statusText.text = text
+        if (statusText.text.toString() != text.orEmpty()) {
+            // Announce phase changes and results without reading every progress count.
+            statusText.accessibilityLiveRegion = if (!running || state.phase != lastPhase) {
+                View.ACCESSIBILITY_LIVE_REGION_POLITE
+            } else {
+                View.ACCESSIBILITY_LIVE_REGION_NONE
+            }
+            statusText.text = text
+        }
         // Results arrive as the scan goes; a settled phase gets one exact reload.
         if (running) browser.reloadSoon() else if (lastPhase != ScanController.Phase.IDLE) browser.reload()
         lastPhase = state.phase
