@@ -171,13 +171,16 @@ object ScanController {
             measurementFailure?.let {
                 android.util.Log.w("enginehost-scan", "Could not finish measuring folder sizes", it)
             }
-            synchronized(this) { scanner = null }
-            publish(state.copy(
-                phase = Phase.IDLE,
-                scanFailed = scan.isFailure,
-                measurementStopped = stopRequested && state.phase == Phase.MEASURING,
-                measurementFailed = measurementFailure != null,
-            ))
+            synchronized(this) {
+                scanner = null
+                val stoppedBeforeMeasurement = summary != null && !summary.stoppedEarly && !rootUnreadable
+                publish(state.copy(
+                    phase = Phase.IDLE,
+                    scanFailed = scan.isFailure,
+                    measurementStopped = stopRequested && (state.phase == Phase.MEASURING || stoppedBeforeMeasurement),
+                    measurementFailed = measurementFailure != null,
+                ))
+            }
         }.apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY + 1
