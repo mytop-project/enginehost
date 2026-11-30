@@ -407,7 +407,7 @@ class GameLibraryStore(context: Context) : ScanStore {
     }
 
     /** Paths whose size has not been measured, optionally only those under [root]. */
-    fun unmeasured(root: String?, limit: Int): List<String> {
+    fun unmeasured(root: String?, limit: Int, afterPath: String? = null): List<String> {
         val args = ArrayList<String>()
         var where = "size_bytes < 0"
         if (root != null) {
@@ -416,8 +416,12 @@ class GameLibraryStore(context: Context) : ScanStore {
             args += root.trimEnd('/') + "/"
             args += root.trimEnd('/') + "0"
         }
+        if (afterPath != null) {
+            where += " AND path > ?"
+            args += afterPath
+        }
         args += limit.toString()
-        return helper.readableDatabase.rawQuery("SELECT path FROM games WHERE $where LIMIT ?", args.toTypedArray())
+        return helper.readableDatabase.rawQuery("SELECT path FROM games WHERE $where ORDER BY path LIMIT ?", args.toTypedArray())
             .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
     }
 

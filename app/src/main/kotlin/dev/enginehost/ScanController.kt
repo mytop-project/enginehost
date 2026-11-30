@@ -169,21 +169,33 @@ object ScanController {
 
     private fun measure(library: GameLibraryStore, root: String, summary: GameScanner.Summary?) {
         var measured = 0
-        val attempted = HashSet<String>()
+        var lastPath: String? = null
+        var missingFolders = false
         publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, 0, summary))
         measureFolders@ while (!stopRequested) {
-            val batch = library.unmeasured(root, MEASURE_BATCH).filter { attempted.add(it) }
+            val batch = library.unmeasured(root, MEASURE_BATCH, afterPath = lastPath)
             if (batch.isEmpty()) break
+            lastPath = batch.last()
             for (path in batch) {
                 if (stopRequested) break@measureFolders
-                val size = FolderSize.measure(File(path)) { stopRequested }
+                val target = File(path)
+                if (!target.exists()) {
+                    missingFolders = true
+                    continue
+                }
+                val size = FolderSize.measure(target) { stopRequested }
                 if (stopRequested) break@measureFolders
+                if (!target.exists()) {
+                    missingFolders = true
+                    continue
+                }
                 library.setSize(path, size)
                 measured++
                 if (measured % 5 == 0) publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))
             }
         }
         publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))
+        if (missingFolders && !stopRequested) throw IOException("Some scan results were unavailable during size measurement")
     }
 
     private const val MEASURE_BATCH = 100
