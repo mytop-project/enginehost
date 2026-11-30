@@ -75,7 +75,7 @@ object VoiceModels {
     /** Removes an installed model, and with it every character's choice among its voices. */
     fun remove(context: Context, id: String) {
         val folder = find(context, id)?.let { File(root(context), id) } ?: return
-        folder.deleteRecursively()
+        check(folder.deleteRecursively()) { "Could not remove the voice model" }
         CharacterVoices(context).forgetModel(id)
     }
 
