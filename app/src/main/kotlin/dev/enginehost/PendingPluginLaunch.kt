@@ -35,7 +35,7 @@ data class PendingPluginLaunch(
 class PendingPluginLaunchStore(context: Context) {
     private val preferences = context.getSharedPreferences("pending-plugin-launch-v1", Context.MODE_PRIVATE)
 
-    fun save(gameFolder: File, callerConfig: String?, testing: Boolean = false) {
+    fun save(gameFolder: File, callerConfig: String?, testing: Boolean = false) = synchronized(lock) {
         preferences.edit()
             .clear()
             .putString(PATH, gameFolder.absolutePath)
@@ -46,36 +46,39 @@ class PendingPluginLaunchStore(context: Context) {
     }
 
     /** An install for the pending launch finished: the person now has a fresh while to approve it. */
-    fun touch() {
+    fun touch() = synchronized(lock) {
         if (peek() != null) preferences.edit().putLong(SAVED_AT, System.currentTimeMillis()).apply()
     }
 
     /** The pending launch, or null when there is none or it went stale (and is dropped). */
-    fun peek(): PendingPluginLaunch? {
-        val path = preferences.getString(PATH, null) ?: return null
+    fun peek(): PendingPluginLaunch? = synchronized(lock) {
+        val path = preferences.getString(PATH, null) ?: return@synchronized null
         val pending = PendingPluginLaunch(
             path, preferences.getString(CONFIG, null), preferences.getBoolean(TESTING, false),
             preferences.getLong(SAVED_AT, 0),
         )
         if (!pending.isFresh(System.currentTimeMillis())) {
             clear()
-            return null
+            return@synchronized null
         }
-        return pending
+        pending
     }
 
     /** Whether a fresh launch is waiting, without dropping a stale one: for readers that must touch nothing. */
-    fun isWaiting(): Boolean {
-        if (preferences.getString(PATH, null) == null) return false
-        return PendingPluginLaunch("", null, savedAt = preferences.getLong(SAVED_AT, 0)).isFresh(System.currentTimeMillis())
+    fun isWaiting(): Boolean = synchronized(lock) {
+        if (preferences.getString(PATH, null) == null) return@synchronized false
+        PendingPluginLaunch("", null, savedAt = preferences.getLong(SAVED_AT, 0)).isFresh(System.currentTimeMillis())
     }
 
     /** Removes and answers the pending launch; the caller has checked it resolves ([GameRunner.resolvesWith]). */
-    fun take(): PendingPluginLaunch? = peek()?.also { clear() }
+    fun take(expected: PendingPluginLaunch): PendingPluginLaunch? = synchronized(lock) {
+        peek()?.takeIf { it == expected }?.also { clear() }
+    }
 
-    fun clear() = preferences.edit().clear().apply()
+    fun clear() = synchronized(lock) { preferences.edit().clear().apply() }
 
     companion object {
+        private val lock = Any()
         private const val PATH = "path"
         private const val CONFIG = "config"
         private const val TESTING = "testing"
