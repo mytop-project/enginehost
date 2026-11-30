@@ -99,6 +99,7 @@ class PluginCatalogActivity : EnginehostActivity() {
      * from the trust screen redraws it as installed (mytop-project/tracker#286).
      */
     private val installing = mutableSetOf<String>()
+    private var bulkInstallProgress: String? = null
 
     /** Leaving the catalog a launch stopped at, with no install running, ends that launch. */
     override fun onDestroy() {
@@ -194,6 +195,7 @@ class PluginCatalogActivity : EnginehostActivity() {
     private fun intro(): String = launchedFor()?.let { getString(R.string.catalog_for_game, it) } ?: getString(R.string.catalog_intro)
 
     private fun catalogStatus(): String {
+        bulkInstallProgress?.let { return it }
         catalogRefreshError?.let { return it }
         val current = origins.all().toSet()
         val outcomes = lastOutcomes.filterKeys { it in current }
@@ -203,7 +205,8 @@ class PluginCatalogActivity : EnginehostActivity() {
     }
 
     private fun render(message: String? = null) {
-        statusText.text = if (refreshing) getString(R.string.refreshing_message) else message ?: catalogStatus()
+        statusText.text = if (refreshing) getString(R.string.refreshing_message)
+        else bulkInstallProgress ?: message ?: catalogStatus()
         refreshButton.setText(if (refreshing) R.string.refreshing else R.string.refresh_all)
         refreshButton.isEnabled = !refreshing
         catalogStreamValue.text = streamName(updateCheck.stream)
@@ -977,6 +980,7 @@ class PluginCatalogActivity : EnginehostActivity() {
      */
     private fun addInstallAll(newest: List<AvailablePlugin>) {
         if (intent.getBooleanExtra(EXTRA_SELECTION_ONLY, false) || requestedConfig != null) return
+        if (bulkInstallProgress != null) return
         val installedIds = snapshot?.installed.orEmpty().map { it.bundleId }.toSet()
         val missing = newest.filter {
             it.bundleId !in installedIds && it.bundleId !in installing &&
@@ -999,14 +1003,21 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     /** Installs [plugins] one after another off the main thread, then opens Plugins, where they wait for approval. */
     private fun installAll(plugins: List<AvailablePlugin>) {
-        if (refreshing) return
+        if (refreshing || bulkInstallProgress != null) return
+        bulkInstallProgress = getString(R.string.install_all_progress, 1, plugins.size)
+        statusText.text = bulkInstallProgress
         installing += plugins.map { it.bundleId }
         renderReleases()
         Async.load(this, work = {
-            plugins.mapNotNull { plugin ->
+            plugins.mapIndexedNotNull { index, plugin ->
+                if (index > 0) Async.onMain(this) {
+                    bulkInstallProgress = getString(R.string.install_all_progress, index + 1, plugins.size)
+                    if (!refreshing) statusText.text = bulkInstallProgress
+                }
                 runCatching { PluginInstaller.installQuietly(this, plugin) }.exceptionOrNull()
             }
         }) { failures ->
+            bulkInstallProgress = null
             installing -= plugins.map { it.bundleId }.toSet()
             val summary = if (failures.isEmpty()) null else {
                 getString(

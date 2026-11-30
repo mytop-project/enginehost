@@ -198,6 +198,7 @@
     <string name="updates_heading">Updates</string>
     <string name="update_all">Update all</string>
     <string name="install_all">Install all (%1$d)</string>
+    <string name="install_all_progress">Installing core %1$d of %2$d…</string>
     <string name="install_all_done">Installed %1$d, %2$d failed: %3$s</string>
     <string name="update_row">%1$s: %2$s</string>
     <string name="update">Update</string>
