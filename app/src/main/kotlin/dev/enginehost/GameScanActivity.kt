@@ -267,7 +267,7 @@ class GameScanActivity : EnginehostActivity() {
             state.scanFailed -> getString(R.string.scan_run_failed)
             state.measurementFailed -> getString(R.string.scan_measurement_failed)
             state.measurementStopped -> getString(R.string.scan_measurement_stopped, state.found, state.measured)
-            state.phase == ScanController.Phase.SCANNING && summary == null ->
+            state.phase == ScanController.Phase.SCANNING ->
                 getString(R.string.scan_running, state.directoriesExamined, state.found)
             state.phase == ScanController.Phase.MEASURING -> getString(R.string.scan_measuring, state.measured)
             summary == null -> restoreFolderError
