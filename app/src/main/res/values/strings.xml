@@ -356,6 +356,7 @@
     <string name="voices_no_picker">This device has no file picker.</string>
     <string name="voices_unpacking">Unpacking the voices…</string>
     <string name="voices_install_continues">You can close this window. Installation will continue.</string>
+    <string name="voices_download_space">The voice download needs %1$s, but only %2$s is free. Free some space and try again.</string>
     <string name="voices_change_in_progress">Wait for the current voice model change to finish.</string>
     <string name="voices_remove_failed">Couldn\'t remove the voice model. Try again.</string>
     <string name="voices_own">Your own voices</string>

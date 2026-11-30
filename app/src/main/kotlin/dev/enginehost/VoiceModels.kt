@@ -2,6 +2,7 @@ package dev.enginehost
 
 import android.content.Context
 import android.net.Uri
+import android.text.format.Formatter
 import org.apache.commons.compress.archivers.ArchiveEntry
 import org.apache.commons.compress.archivers.ArchiveInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
@@ -98,7 +99,18 @@ object VoiceModels {
      */
     fun download(context: Context, offered: Offered, progress: (Long) -> Unit): Installed {
         find(context, offered.id)?.let { return it }
-        val root = root(context).apply { mkdirs() }
+        val root = root(context)
+        if (!root.isDirectory && !root.mkdirs() && !root.isDirectory) {
+            throw IOException("Enginehost could not create its voice model folder.")
+        }
+        val available = root.usableSpace
+        if (available < offered.bytes) {
+            throw IOException(context.getString(
+                R.string.voices_download_space,
+                Formatter.formatShortFileSize(context, offered.bytes),
+                Formatter.formatShortFileSize(context, available),
+            ))
+        }
         val partial = File(root, ".${offered.id}.download")
         try {
             val digest = MessageDigest.getInstance("SHA-256")
