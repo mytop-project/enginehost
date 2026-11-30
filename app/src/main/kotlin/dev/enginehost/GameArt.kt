@@ -97,7 +97,8 @@ object GameArt {
 
     /** Drops [gameFolder]'s chosen picture; its own icon is used again. */
     fun clearChosen(context: Context, gameFolder: File) {
-        chosenFile(context, gameFolder).delete()
+        val chosen = chosenFile(context, gameFolder)
+        if (!chosen.delete() && chosen.exists()) throw java.io.IOException("Could not remove the chosen picture")
         forget(gameFolder)
     }
 

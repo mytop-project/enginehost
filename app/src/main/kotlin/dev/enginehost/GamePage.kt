@@ -308,7 +308,9 @@ class GamePage(
     }
 
     private fun ownPicture(game: File) {
-        Async.load(activity, work = { GameArt.clearChosen(activity.applicationContext, game) }) { refresh() }
+        Async.load(activity, work = { GameArt.clearChosen(activity.applicationContext, game) }, failed = {
+            Toast.makeText(activity, R.string.picture_remove_failed, Toast.LENGTH_LONG).show()
+        }) { refresh() }
     }
 
     private fun openSetup() {
