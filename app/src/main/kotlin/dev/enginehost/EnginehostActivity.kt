@@ -174,7 +174,10 @@ abstract class EnginehostActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) return
+        if (!hasFocus) {
+            clearControllerPress()
+            return
+        }
         if (opened) {
             selectPrimaryAction()
         } else {
@@ -205,6 +208,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!owns(keyCode)) return super.onKeyDown(keyCode, event)
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A && event.repeatCount == 0) {
+            clearControllerPress()
             pressing = selection()?.also { it.isPressed = true }
             pressingItem = (pressing as? AdapterView<*>)?.let { target ->
                 if (!target.isFocused) target.requestFocusFromTouch()
@@ -223,9 +227,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             val target = pressing
             val item = pressingItem
-            pressing = null
-            pressingItem = null
-            target?.isPressed = false
+            clearControllerPress()
             if (target != null && !event.isCanceled) press(target, item)
             return true
         }
@@ -236,6 +238,12 @@ abstract class EnginehostActivity : AppCompatActivity() {
         }
         hints().firstOrNull { it.button == button }?.press?.invoke()
         return true
+    }
+
+    private fun clearControllerPress() {
+        pressing?.isPressed = false
+        pressing = null
+        pressingItem = null
     }
 
     /**
