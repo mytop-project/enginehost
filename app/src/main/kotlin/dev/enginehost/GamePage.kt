@@ -68,6 +68,7 @@ class GamePage(
             chosenPicture = false
             playButton.setText(primary.label)
             playButton.isEnabled = false
+            root.findViewById<View>(R.id.retryGameDetails).visibility = View.GONE
             showTestingRow(game, null)
             root.findViewById<android.view.ViewGroup>(R.id.gameSections).removeAllViews()
             root.findViewById<View>(R.id.gameEngine).visibility = View.GONE
@@ -131,8 +132,8 @@ class GamePage(
         if (retry.visibility == View.VISIBLE) {
             statusView.setText(R.string.game_details_loading)
             statusView.setTextColor(ContextCompat.getColor(activity, R.color.eh_text_secondary))
+            retry.isClickable = false
         }
-        retry.visibility = View.GONE
         showFolderLine()
         showTitle(game, null)
         Async.run {
@@ -150,7 +151,8 @@ class GamePage(
                     if (folder != game || current != generation) return@onMain
                     playButton.isEnabled = false
                     retry.visibility = View.VISIBLE
-                    retry.setOnClickListener { refresh() }
+                    retry.setOnClickListener { if (retry.isClickable) refresh() }
+                    retry.isClickable = true
                     statusView.apply {
                         text = ErrorText.of(activity, error, R.string.game_details_failed)
                         visibility = View.VISIBLE
@@ -173,6 +175,9 @@ class GamePage(
                     setText(status.primary.label)
                     isEnabled = status.primary.enabled
                 }
+                val retryHadFocus = retry.hasFocus()
+                retry.visibility = View.GONE
+                if (retryHadFocus) focusTarget().requestFocus()
                 statusView.apply {
                     text = status.text
                     // "Ready" said nothing Play does not (mytop-project/tracker#620, E10): the line shows only what stands in the way.
