@@ -249,6 +249,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
      * library grid opened no game (review, 2026-10-16).
      */
     private fun press(target: View) {
+        if (!target.isShown || !target.isEnabled) return
         if (!target.isFocused) target.requestFocusFromTouch()
         if (target is AdapterView<*>) {
             val position = target.selectedItemPosition
