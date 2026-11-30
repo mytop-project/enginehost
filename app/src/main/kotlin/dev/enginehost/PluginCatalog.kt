@@ -229,6 +229,7 @@ class PluginCatalogCache(private val context: Context) {
             synchronized(decoded) {
                 if (!pending.renameTo(target)) throw IOException("Could not replace the saved core catalog")
                 decoded.remove(target.path)
+                revision++
             }
         } finally {
             pending.delete()
@@ -254,15 +255,20 @@ class PluginCatalogCache(private val context: Context) {
      */
     fun load(origin: String): List<AvailablePlugin> {
         val file = file(origin)
-        val version = file.lastModified() to file.length()
-        val plugins = synchronized(decoded) { decoded[file.path]?.takeIf { it.first == version }?.second }
-            ?: runCatching {
+        val (version, readRevision, cached) = synchronized(decoded) {
+            val version = file.lastModified() to file.length()
+            Triple(version, revision, decoded[file.path]?.takeIf { it.first == version }?.second)
+        }
+        val plugins = cached ?: runCatching {
                 val array = JSONObject(file.readText()).getJSONArray("plugins")
                 // Entry by entry: one a newer rule refuses (a legacy-only build
                 // cached by an older Enginehost) leaves the others listed.
                 (0 until array.length()).mapNotNull { runCatching { availablePluginFromJson(array.getJSONObject(it), trust) }.getOrNull() }
-            }.onSuccess { plugins -> synchronized(decoded) { decoded[file.path] = version to plugins } }
-                .getOrDefault(emptyList())
+            }.onSuccess { plugins ->
+                synchronized(decoded) {
+                    if (readRevision == revision) decoded[file.path] = version to plugins
+                }
+            }.getOrDefault(emptyList())
         return plugins.takeIf { all ->
             all.all { trust.stillTrusted(it.origin, it.signer) }
         }.orEmpty()
@@ -272,8 +278,11 @@ class PluginCatalogCache(private val context: Context) {
 
     /** Forget every fetched catalog, so the next refresh starts from nothing. */
     fun clear() {
-        directory.listFiles()?.forEach { it.delete() }
-        synchronized(decoded) { decoded.clear() }
+        synchronized(decoded) {
+            directory.listFiles()?.forEach { it.delete() }
+            decoded.clear()
+            revision++
+        }
     }
 
     /** Whether a release refresh has ever stored a catalog for this origin, even an empty one. */
@@ -300,6 +309,8 @@ class PluginCatalogCache(private val context: Context) {
     private companion object {
         /** Verified catalogs by file path, with the file's (modified, length) they were read at. */
         val decoded = HashMap<String, Pair<Pair<Long, Long>, List<AvailablePlugin>>>()
+        // Guarded by decoded; a read that overlaps a write or clear may not repopulate it.
+        var revision = 0L
     }
 }
 
