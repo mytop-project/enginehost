@@ -302,20 +302,22 @@ class PluginTrustActivity : EnginehostActivity() {
             failed to lastError
         }, failed = { error ->
             updating = false
-            Toast.makeText(this, ErrorText.of(this, error, R.string.core_install_failed), Toast.LENGTH_LONG).show()
+            showUpdateFailure(ErrorText.of(this, error, R.string.core_install_failed))
             render()
         }) { (failed, lastError) ->
             updating = false
             if (failed > 0) {
-                Toast.makeText(
-                    this, getString(R.string.updates_done, updates.size - failed, failed, lastError), Toast.LENGTH_LONG,
-                ).show()
+                showUpdateFailure(getString(R.string.updates_done, updates.size - failed, failed, lastError))
             } else {
                 val message = resources.getQuantityString(R.plurals.updates_succeeded, updates.size, updates.size)
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             }
             render()
         }
+    }
+
+    private fun showUpdateFailure(message: String) {
+        Sheet(this).message(message).choice(R.string.close) {}.show()
     }
 
     /** One card per line (#620 E5): its newest build, with the older ones folded beneath. */
