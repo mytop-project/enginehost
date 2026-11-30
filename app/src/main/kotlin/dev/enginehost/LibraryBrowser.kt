@@ -210,7 +210,16 @@ class LibraryBrowser(
                     empty.visibility = View.GONE
                     summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                     summary.visibility = View.VISIBLE
-                    summary.text = ErrorText.of(activity, error, message)
+                    val reason = ErrorText.of(activity, error, message)
+                    val previousFilters = hasRows && renderedFilter != query
+                    summary.text = if (previousFilters) {
+                        activity.getString(R.string.library_refresh_previous_filters, reason)
+                    } else {
+                        reason
+                    }
+                    clearSearchAndFilters.visibility = if (
+                        previousFilters && (query.text.isNotBlank() || filtersOn(query) > 0)
+                    ) View.VISIBLE else View.GONE
                     retryLoad.visibility = View.VISIBLE
                     retryLoad.isEnabled = true
                     if (!hasRows && !grid.isInTouchMode && (grid.hasFocus() || activity.currentFocus == null)) {

@@ -166,6 +166,7 @@
     <string name="library_loading">Loading games…</string>
     <string name="library_refreshing">Refreshing the library…</string>
     <string name="library_load_failed">Couldn\'t load games.</string>
+    <string name="library_refresh_previous_filters">%1$s These games match your previous search and filters.</string>
     <string name="library_refresh_failed">Couldn\'t refresh the library. Showing the previous results.</string>
     <string name="library_filter_load_failed">Couldn\'t load the filter choices.</string>
     <string name="library_filter_retry">Try again</string>
