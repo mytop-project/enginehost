@@ -81,6 +81,7 @@ object ScanController {
         val scanFailed: Boolean = false,
         val measurementStopped: Boolean = false,
         val measurementFailed: Boolean = false,
+        val stopping: Boolean = false,
     )
 
     fun interface Observer {
@@ -109,9 +110,11 @@ object ScanController {
 
     val running: Boolean get() = state.phase != Phase.IDLE
 
+    @Synchronized
     private fun publish(next: State) {
-        state = next
-        main.post { observers.forEach { it.onScanState(next) } }
+        val snapshot = next.copy(stopping = next.phase != Phase.IDLE && stopRequested)
+        state = snapshot
+        main.post { observers.forEach { it.onScanState(snapshot) } }
     }
 
     /** Starts walking [root]; [full] ignores everything already learned. A scan already running is left alone. */
@@ -175,7 +178,9 @@ object ScanController {
     /** Stops the walk or size pass. What was found or fully measured so far is kept. */
     @Synchronized
     fun stop() {
+        if (!running || stopRequested) return
         stopRequested = true
+        publish(state)
         scanner?.cancel()
     }
 

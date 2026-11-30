@@ -215,8 +215,10 @@ class GameScanActivity : EnginehostActivity() {
     /** Everything the pad can do here that is not a row: the scan's own controls, all in one sheet. */
     private fun showScanMenu() {
         val sheet = Sheet(this).title(R.string.scan_menu_title)
-        val running = ScanController.running
-        if (running) {
+        val state = ScanController.state
+        if (state.stopping) {
+            sheet.message(R.string.scan_stopping)
+        } else if (state.phase != ScanController.Phase.IDLE) {
             sheet.choice(getString(R.string.scan_cancel), tone = Sheet.Tone.DANGER) { ScanController.stop() }
         } else {
             sheet.choice(getString(R.string.scan_menu_choose)) { openFolderPickerWhenAllowed() }
@@ -242,9 +244,11 @@ class GameScanActivity : EnginehostActivity() {
         val running = state.phase != ScanController.Phase.IDLE
         chooseButton.isEnabled = !running
         cancelButton.visibility = if (running) View.VISIBLE else View.GONE
+        cancelButton.isEnabled = !state.stopping
         progress.visibility = if (running) View.VISIBLE else View.GONE
         val summary = state.summary
         val text = when {
+            state.stopping -> getString(R.string.scan_stopping)
             state.scanFailed -> getString(R.string.scan_run_failed)
             state.measurementFailed -> getString(R.string.scan_measurement_failed)
             state.measurementStopped -> getString(R.string.scan_measurement_stopped, state.found, state.measured)
@@ -264,7 +268,7 @@ class GameScanActivity : EnginehostActivity() {
         statusText.visibility = if (text == null) View.GONE else View.VISIBLE
         if (statusText.text.toString() != text.orEmpty()) {
             // Announce phase changes and results without reading every progress count.
-            statusText.accessibilityLiveRegion = if (!running || state.phase != lastPhase) {
+            statusText.accessibilityLiveRegion = if (!running || state.stopping || state.phase != lastPhase) {
                 View.ACCESSIBILITY_LIVE_REGION_POLITE
             } else {
                 View.ACCESSIBILITY_LIVE_REGION_NONE
