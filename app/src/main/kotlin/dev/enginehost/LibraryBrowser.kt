@@ -176,6 +176,9 @@ class LibraryBrowser(
         main.removeCallbacks(reloadAfterScanProgress)
         reloadScheduled = false
         retryLoad.isEnabled = false
+        if (retryLoad.visibility == View.VISIBLE) {
+            summary.setText(if (adapter.rows.isEmpty()) R.string.library_loading else R.string.library_refreshing)
+        }
         clearSearchAndFilters.visibility = View.GONE
         val gen = generation.incrementAndGet()
         val query = filter
