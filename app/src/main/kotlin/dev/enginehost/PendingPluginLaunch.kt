@@ -2,6 +2,7 @@ package dev.enginehost
 
 import android.content.Context
 import java.io.File
+import java.util.UUID
 
 /**
  * A launch that stopped for a core: the catalog to install one, or the trust
@@ -18,6 +19,8 @@ data class PendingPluginLaunch(
     val testing: Boolean = false,
     /** When the launch stopped, or an install for it last finished, in wall-clock milliseconds. */
     val savedAt: Long = 0,
+    /** Distinguishes repeated requests even when they have the same millisecond timestamp. */
+    val requestId: String? = null,
 ) {
     /** Within [MAX_AGE_MS] of [savedAt]; a clock set back counts as stale too. */
     fun isFresh(now: Long): Boolean = now >= savedAt && now - savedAt <= MAX_AGE_MS
@@ -42,6 +45,7 @@ class PendingPluginLaunchStore(context: Context) {
             .putString(CONFIG, callerConfig)
             .putBoolean(TESTING, testing)
             .putLong(SAVED_AT, System.currentTimeMillis())
+            .putString(REQUEST_ID, UUID.randomUUID().toString())
             .apply()
     }
 
@@ -58,6 +62,7 @@ class PendingPluginLaunchStore(context: Context) {
         val pending = PendingPluginLaunch(
             path, preferences.getString(CONFIG, null), preferences.getBoolean(TESTING, false),
             preferences.getLong(SAVED_AT, 0),
+            preferences.getString(REQUEST_ID, null),
         )
         if (!pending.isFresh(System.currentTimeMillis())) {
             clear()
@@ -85,6 +90,7 @@ class PendingPluginLaunchStore(context: Context) {
         private const val CONFIG = "config"
         private const val TESTING = "testing"
         private const val SAVED_AT = "savedAt"
+        private const val REQUEST_ID = "requestId"
 
         /**
          * On the catalog or trust screen a launch stopped at: leaving that
