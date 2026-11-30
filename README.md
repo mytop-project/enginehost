@@ -48,12 +48,12 @@ Games it cannot run are still listed and tagged with the builds they ship, so ot
 
 You need a device on Android 8.0 or newer with an arm64-v8a or x86_64 processor. Builds and cores are 64-bit only.
 
-1. Open [Releases](https://github.com/mytop-project/enginehost/releases) and download `enginehost-latest.apk` from the **latest build** release.
+1. Open the [Stable app download](https://github.com/mytop-project/enginehost/releases/tag/latest) and download `enginehost-latest.apk`.
 2. Open the file and allow the install when Android asks.
 3. Start Enginehost, open **Cores**, press **Add**, and install the cores for the engines your games use. **Install all** adds every core the channel offers.
 4. In **Library**, press **Add games** and pick a game folder, or a folder of games to scan.
 
-`enginehost-latest-debug.apk` is the debuggable build for inspecting with adb. Every build also keeps its own release, so the release list is the build history.
+`enginehost-latest-debug.apk` is the debuggable build for inspecting with adb. The release list also keeps a versioned release for each published build.
 
 ## Cores
 
@@ -81,9 +81,11 @@ Compatibility is never guessed from nearby version numbers. A core supports only
 
 ## Channels
 
-Cores come from one of three channels, picked in Add a core. It stays on Stable unless you change it.
+The Enginehost app has its own release channels. Builds from `unstable`, `testing`, and `stable` update the corresponding app release. Stable also updates the `latest` tag used by older installs. Development starts on `develop`, whose pushes do not trigger an app release build. See [Release branches](docs/SPEC.md#release-branches) for the promotion process.
 
-| Channel | What it carries |
+The **Add a core** screen has a separate channel selector for cores. It starts on Stable.
+
+| Core channel | What it carries |
 |---|---|
 | Stable | Cores that have been tested on a device. |
 | Testing | New builds of lines that already have a Stable core, before they are tested. |
