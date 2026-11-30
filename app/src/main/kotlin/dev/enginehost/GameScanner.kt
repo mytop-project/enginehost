@@ -281,7 +281,12 @@ class GameScanner(
                 collectArchives(dir, entries)
                 if (depth < maxDepth) {
                     for (child in entries) {
-                        if (child.isDirectory && !skipped(child.name, depth)) submit(File(dir, child.name), depth + 1)
+                        if (!child.isDirectory || skipped(child.name, depth)) continue
+                        if (cancelled || examined.get() >= maxDirectories) {
+                            stopped.set(true)
+                            break
+                        }
+                        submit(File(dir, child.name), depth + 1)
                     }
                 } else if (entries.any { it.isDirectory && !skipped(it.name, depth) }) {
                     stopped.set(true)
