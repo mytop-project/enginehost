@@ -144,14 +144,9 @@ class SavesSheet(
                     R.string.saves_restore_result,
                     R.string.saves_restore_failed,
                     initialMessage = R.string.saves_restore_preparing,
+                    failureAction = R.string.saves_choose_another_backup to { chooseBackup(backups) },
                 ) { count ->
-                    val restored = try {
-                        SaveBackups.restore(backup.folder, saves.restoreSources, backups, System.currentTimeMillis(), count)
-                    } catch (_: SaveBackups.BackupUnavailable) {
-                        return@run activity.getString(R.string.saves_restore_backup_unavailable)
-                    } catch (error: SaveBackups.SafetyBackupFailed) {
-                        return@run ErrorText.of(activity, error, R.string.saves_restore_safety_failed)
-                    }
+                    val restored = SaveBackups.restore(backup.folder, saves.restoreSources, backups, System.currentTimeMillis(), count)
                     val copied = restored.copied
                     Async.onMain(activity, onChanged)
                     val result = if (copied.files == 0) {
@@ -261,7 +256,13 @@ class SavesSheet(
             }
         }) { result ->
             activeOperations.remove(operationKey)
-            val outcome = result.getOrElse { ErrorText.of(activity, it, failure) }
+            val outcome = result.getOrElse { error ->
+                when (error) {
+                    is SaveBackups.BackupUnavailable -> activity.getString(R.string.saves_restore_backup_unavailable)
+                    is SaveBackups.SafetyBackupFailed -> ErrorText.of(activity, error, R.string.saves_restore_safety_failed)
+                    else -> ErrorText.of(activity, error, failure)
+                }
+            }
             if (Async.alive(activity)) {
                 progress.dismiss()
                 Sheet(activity).title(resultTitle).message(outcome).apply {
