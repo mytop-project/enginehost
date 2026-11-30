@@ -894,8 +894,12 @@ class PluginCatalogActivity : EnginehostActivity() {
                             progress.visibility = View.GONE
                             button.isEnabled = !refreshing
                             button.text = idleLabel
+                            if (button.isEnabled && !button.isInTouchMode && currentFocus == null) {
+                                button.requestFocus()
+                            }
                         } else {
                             renderReleases()
+                            if (!releaseList.isInTouchMode) selectPrimaryAction()
                         }
                         toast(message)
                     }
