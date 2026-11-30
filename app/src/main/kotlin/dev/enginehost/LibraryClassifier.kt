@@ -72,6 +72,7 @@ object LibraryClassifier {
     private const val BATCH = 200
 
     /** Classifies up to a batch of waiting games; true when it changed anything worth redrawing. */
+    @Synchronized
     fun classifyPending(context: Context): Boolean {
         val library = GameLibraryStore(context)
         val waiting = library.unclassified(BATCH)

@@ -43,6 +43,7 @@ class MainActivity : EnginehostActivity() {
             if (observingDroidtopLibrary) {
                 browser.reload()
                 refreshGamePane()
+                classifyWaitingGames(syncDroidtop = false)
             }
         }
     }
@@ -361,10 +362,10 @@ class MainActivity : EnginehostActivity() {
     }
 
     /** Games added by hand have no scan behind them; read each folder once, off the main thread, and redraw. */
-    private fun classifyWaitingGames() {
+    private fun classifyWaitingGames(syncDroidtop: Boolean = true) {
         Async.load(this, work = {
             // droidtop's engine games first (mytop-project/tracker#547), so they are classified with the rest.
-            runCatching { DroidtopLibrary.syncIfDue(applicationContext) }
+            if (syncDroidtop) runCatching { DroidtopLibrary.syncIfDue(applicationContext) }
             LibraryClassifier.classifyPending(applicationContext)
         }) { changed -> if (changed) browser.reload() }
     }
