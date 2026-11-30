@@ -573,6 +573,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         releaseRows.add(toAdd, { (newest, older) -> addRelease(newest, older) }) {
             addInstallAll(toAdd.map { it.first })
             addInstalledFold(mine)
+            if (!releaseList.isInTouchMode) selectPrimaryAction()
         }
         // A catalog stored a while ago may describe builds that have since
         // been replaced; installing from it would fetch the old one by its
@@ -808,7 +809,6 @@ class PluginCatalogActivity : EnginehostActivity() {
                                 }
                             } else {
                                 renderReleases()
-                                if (!releaseList.isInTouchMode) selectPrimaryAction()
                             }
                             if (!refreshing) statusText.text = message
                             toast(message)
@@ -916,7 +916,6 @@ class PluginCatalogActivity : EnginehostActivity() {
                             }
                         } else {
                             renderReleases()
-                            if (!releaseList.isInTouchMode) selectPrimaryAction()
                         }
                         toast(message)
                     }
