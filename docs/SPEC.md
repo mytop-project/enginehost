@@ -1026,3 +1026,5 @@ Adding scan results checks that each selected game folder is still available bef
 Enginehost keeps previously imported Droidtop games on Home while Droidtop still lists them, including when their folders are temporarily unavailable. A new game needs an available folder to be imported.
 
 Home refreshes and Droidtop connection-triggered library imports run one at a time. The Home refresh checks when the last import finished before deciding whether to request another listing.
+
+A Droidtop library listing with malformed paths can add valid games. Enginehost requires every row to have a game path before using the listing to remove any imports.
