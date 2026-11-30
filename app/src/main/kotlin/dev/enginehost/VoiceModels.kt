@@ -22,6 +22,7 @@ import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.zip.GZIPInputStream
 
 /**
@@ -155,7 +156,7 @@ object VoiceModels {
 
     /** Installs a voice archive the person picked ([uri], from the system picker), named [label]. */
     fun supply(context: Context, uri: Uri, label: String): Installed {
-        val id = "own-" + System.currentTimeMillis()
+        val id = "own-${UUID.randomUUID()}"
         val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Couldn't open the file")
         return input.use { install(context, id, label, it, supplied = true) }
     }
