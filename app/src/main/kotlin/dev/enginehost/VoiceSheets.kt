@@ -158,7 +158,10 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     private fun remove(inventory: Map<String, VoiceModels.Installed?>) {
         Sheet(activity).title(R.string.voices_remove).apply {
             inventory.forEach { (id, model) ->
-                choice(model?.label ?: id, detail = model?.let(::describe) ?: activity.getString(R.string.voices_unreadable)) {
+                val label = model?.label
+                    ?: VoiceModels.OFFERED.firstOrNull { it.id == id }?.let { activity.getString(it.label) }
+                    ?: id
+                choice(label, detail = model?.let(::describe) ?: activity.getString(R.string.voices_unreadable)) {
                     removeModel(id)
                 }
             }
