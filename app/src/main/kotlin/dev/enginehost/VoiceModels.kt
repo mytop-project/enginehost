@@ -246,11 +246,11 @@ object VoiceModels {
                     throw IOException("Not a file or folder in the archive: ${entry.name}")
                 }
                 val target = File(into, name)
-                if (entry.isDirectory) {
-                    target.mkdirs()
-                    continue
+                val directory = if (entry.isDirectory) target else target.parentFile
+                if (directory != null && !directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+                    throw IOException("Could not create a folder for $name in the voice archive.")
                 }
-                target.parentFile?.mkdirs()
+                if (entry.isDirectory) continue
                 val stream = try {
                     Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
                 } catch (error: FileAlreadyExistsException) {
