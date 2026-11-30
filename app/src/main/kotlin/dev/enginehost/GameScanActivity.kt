@@ -252,6 +252,7 @@ class GameScanActivity : EnginehostActivity() {
                 getString(R.string.scan_running, state.directoriesExamined, state.found)
             state.phase == ScanController.Phase.MEASURING -> getString(R.string.scan_measuring, state.measured)
             summary == null -> restoreFolderError
+            summary.limitReached -> getString(R.string.scan_limit_reached, summary.directoriesExamined, summary.found)
             summary.stoppedEarly -> getString(R.string.scan_stopped, summary.directoriesExamined, summary.found)
             summary.directoriesExamined == 1 && summary.unreadable > 0 -> getString(R.string.scan_failed)
             summary.unreadable > 0 ->

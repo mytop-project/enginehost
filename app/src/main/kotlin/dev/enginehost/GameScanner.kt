@@ -129,6 +129,7 @@ class GameScanner(
         val unchanged: Int,
         val stoppedEarly: Boolean,
         val unreadable: Int,
+        val limitReached: Boolean = false,
     )
 
     /** Called one at a time, from whichever scan thread has something to say. */
@@ -268,6 +269,8 @@ class GameScanner(
                     for (child in entries) {
                         if (child.isDirectory && !skipped(child.name, depth)) submit(File(dir, child.name), depth + 1)
                     }
+                } else if (entries.any { it.isDirectory && !skipped(it.name, depth) }) {
+                    stopped.set(true)
                 }
             } finally {
                 progress(n)
@@ -333,7 +336,10 @@ class GameScanner(
         writeFailure?.let { throw it }
         synchronized(lock) {
             listener.onFinished(
-                Summary(examined.get(), foundCount.get(), unchangedCount.get(), stopped.get() || cancelled, unreadable.get()),
+                Summary(
+                    examined.get(), foundCount.get(), unchangedCount.get(), stopped.get() || cancelled, unreadable.get(),
+                    limitReached = stopped.get() && !cancelled,
+                ),
             )
         }
     }

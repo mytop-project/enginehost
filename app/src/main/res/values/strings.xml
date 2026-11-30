@@ -104,6 +104,7 @@
     <string name="scan_finished_unchanged">Done. %1$d folders, %2$d games, %3$d unchanged since the last scan.</string>
     <string name="scan_finished_skipped">Done. %1$d folders, %2$d games. Couldn\'t read %3$d entries.</string>
     <string name="scan_stopped">Stopped. %1$d folders, %2$d games so far.</string>
+    <string name="scan_limit_reached">Scan limit reached. Checked %1$d folders and found %2$d games. To search further, choose a smaller folder.</string>
     <string name="scan_empty">Nothing found yet. Choose a folder. Games are recognised by their engine and executable files, not by folder names.</string>
     <string name="scan_add">Add</string>
     <string name="scan_added">Added</string>
