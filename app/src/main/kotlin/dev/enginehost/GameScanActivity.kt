@@ -39,6 +39,7 @@ class GameScanActivity : EnginehostActivity() {
     private lateinit var addAllButton: Button
 
     private var root: String? = null
+    private var restoreFolderError: CharSequence? = null
     private var lastPhase = ScanController.Phase.IDLE
     private var addingGames = false
     private var recentlyAddedPaths = emptySet<String>()
@@ -95,7 +96,13 @@ class GameScanActivity : EnginehostActivity() {
             requested != null && savedInstanceState == null -> scanRequested(requested)
             activeRoot != null -> showRoot(activeRoot)
             restoredRoot != null -> showRoot(restoredRoot)
-            else -> Async.load(this, work = { library.lastScanRoot() }) { last ->
+            else -> Async.load(this, work = { library.lastScanRoot() }, failed = { error ->
+                if (root == null) {
+                    restoreFolderError = ErrorText.of(this, error, R.string.scan_restore_folder_failed)
+                    statusText.text = restoreFolderError
+                    statusText.visibility = View.VISIBLE
+                }
+            }) { last ->
                 if (last != null && root == null) showRoot(last)
             }
         }
@@ -157,6 +164,10 @@ class GameScanActivity : EnginehostActivity() {
     }
 
     private fun showRoot(path: String) {
+        if (restoreFolderError != null) {
+            restoreFolderError = null
+            statusText.visibility = View.GONE
+        }
         root = path
         rootLabel.text = path
         rootLabel.visibility = View.VISIBLE
@@ -227,6 +238,7 @@ class GameScanActivity : EnginehostActivity() {
     }
 
     private fun onScanState(state: ScanController.State) {
+        if (state.root != null && state.root != root) showRoot(state.root)
         val running = state.phase != ScanController.Phase.IDLE
         chooseButton.isEnabled = !running
         cancelButton.visibility = if (running) View.VISIBLE else View.GONE
@@ -238,7 +250,7 @@ class GameScanActivity : EnginehostActivity() {
             state.phase == ScanController.Phase.SCANNING && summary == null ->
                 getString(R.string.scan_running, state.directoriesExamined, state.found)
             state.phase == ScanController.Phase.MEASURING -> getString(R.string.scan_measuring, state.measured)
-            summary == null -> null
+            summary == null -> restoreFolderError
             summary.stoppedEarly -> getString(R.string.scan_stopped, summary.directoriesExamined, summary.found)
             summary.directoriesExamined == 1 && summary.unreadable > 0 -> getString(R.string.scan_failed)
             summary.unreadable > 0 ->
@@ -249,7 +261,6 @@ class GameScanActivity : EnginehostActivity() {
         }
         statusText.visibility = if (text == null) View.GONE else View.VISIBLE
         statusText.text = text
-        if (state.root != null && state.root != root) showRoot(state.root)
         // Results arrive as the scan goes; a settled phase gets one exact reload.
         if (running) browser.reloadSoon() else if (lastPhase != ScanController.Phase.IDLE) browser.reload()
         lastPhase = state.phase
