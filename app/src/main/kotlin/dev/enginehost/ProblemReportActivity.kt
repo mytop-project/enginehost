@@ -206,9 +206,14 @@ class ProblemReportActivity : EnginehostActivity() {
     private val saveTo = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri ?: return@registerForActivityResult
         val report = buildReport()
-        runCatching { contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) } ?: error("no stream") }
-            .onSuccess { toast(R.string.report_saved) }
-            .onFailure { toast(R.string.report_save_failed) }
+        // A document provider may write to removable or remote storage.
+        Async.load(this, work = {
+            contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) } ?: error("no stream")
+        }, failed = {
+            toast(R.string.report_save_failed)
+        }) {
+            toast(R.string.report_saved)
+        }
     }
 
     private fun copy() {
