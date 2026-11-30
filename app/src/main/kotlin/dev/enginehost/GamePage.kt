@@ -32,7 +32,7 @@ class GamePage(
 
     /** What the primary button does; Play until the state has been read. */
     private var primary = GamePrimary.PLAY
-    private var favourite = false
+    private var favourite: Boolean? = null
     private val favouriteWrites = mutableSetOf<File>()
 
     /** Whether the person chose this game's picture, read with the rest of its state. */
@@ -65,7 +65,7 @@ class GamePage(
         if (folder != game) {
             folderLineExpanded = false
             primary = GamePrimary.PLAY
-            favourite = false
+            favourite = null
             chosenPicture = false
             playButton.setText(primary.label)
             playButton.isEnabled = false
@@ -143,7 +143,7 @@ class GamePage(
             Async.onMain(activity) {
                 if (current == generation && folder == game) showTestingRow(game, testing)
             }
-            val isFavourite = runCatching { GameLibraryStore(activity.applicationContext).isFavourite(game) }.getOrDefault(false)
+            val isFavourite = runCatching { GameLibraryStore(activity.applicationContext).isFavourite(game) }.getOrNull()
             val hasChosenPicture = runCatching { GameArt.hasChosen(activity, game) }.getOrDefault(false)
             val status = try {
                 GameStatus.of(activity, game)
@@ -173,7 +173,7 @@ class GamePage(
             Async.onMain(activity) {
                 if (folder != game || current != generation) return@onMain
                 showTitle(game, status.title)
-                showFavourite(isFavourite)
+                favourite = isFavourite
                 chosenPicture = hasChosenPicture
                 primary = status.primary
                 playButton.apply {
@@ -270,8 +270,8 @@ class GamePage(
     /** Marks or unmarks this game as a favourite; the database is written off the main thread. */
     private fun toggleFavourite() {
         val game = folder ?: return
+        val mark = !(favourite ?: return)
         if (!favouriteWrites.add(game)) return
-        val mark = !favourite
         val library = GameLibraryStore(activity.applicationContext)
         Async.load(activity, work = { library.setFavourite(game, mark) }, failed = { error ->
             favouriteWrites.remove(game)
@@ -282,14 +282,10 @@ class GamePage(
             favouriteWrites.remove(game)
             onLibraryChanged()
             if (folder == game) {
-                showFavourite(mark)
+                favourite = mark
                 refresh()
             }
         }
-    }
-
-    private fun showFavourite(on: Boolean) {
-        favourite = on
     }
 
     /**
@@ -300,7 +296,13 @@ class GamePage(
         val game = folder ?: return
         Sheet(activity)
             .title(R.string.action_manage)
-            .choice(if (favourite) R.string.action_remove_favourite else R.string.action_add_favourite) { toggleFavourite() }
+            .apply {
+                when (favourite) {
+                    true -> choice(R.string.action_remove_favourite) { toggleFavourite() }
+                    false -> choice(R.string.action_add_favourite) { toggleFavourite() }
+                    null -> choice(R.string.favourite_read_retry) { refresh() }
+                }
+            }
             .choice(R.string.action_choose_picture) { choosePicture(game) }
             .apply {
                 if (chosenPicture) choice(R.string.action_own_picture) { ownPicture(game) }
