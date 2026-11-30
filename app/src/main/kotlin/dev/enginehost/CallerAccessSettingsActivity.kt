@@ -34,10 +34,10 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
 
     override fun onResume() {
         super.onResume()
-        render()
+        render(currentFocus?.tag as? String)
     }
 
-    private fun render() {
+    private fun render(focusPackage: String?) {
         list.removeAllViews()
         val decided = store.all()
         // Every package that has an explicit decision, plus every real
@@ -49,13 +49,20 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
         val labels = (decided.keys + CallerSightingsStore(this).all()).associateWith(::displayName)
         val labelCounts = labels.values.groupingBy { it }.eachCount()
         emptyState.visibility = if (labels.isEmpty()) View.VISIBLE else View.GONE
+        var focusRow: View? = null
         labels.entries.sortedWith(compareBy({ it.value }, { it.key })).forEach { (key, label) ->
-            addRow(key, label, decided[key], labelCounts.getValue(label) > 1)
+            val row = addRow(key, label, decided[key], labelCounts.getValue(label) > 1)
+            if (key == focusPackage) focusRow = row
+        }
+        if (!list.isInTouchMode) {
+            if (focusPackage != null) (focusRow ?: primaryAction())?.requestFocus()
+            else selectPrimaryAction()
         }
     }
 
-    private fun addRow(key: String, label: String, decision: CallerDecision?, showPackage: Boolean) {
+    private fun addRow(key: String, label: String, decision: CallerDecision?, showPackage: Boolean): View {
         val row = layoutInflater.inflate(R.layout.item_caller_access, list, false)
+        row.tag = key
         row.findViewById<TextView>(R.id.callerName).text = label
         if (showPackage) row.findViewById<TextView>(R.id.callerPackage).apply {
             text = key
@@ -70,6 +77,7 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
         )
         row.setOnClickListener { offerChange(key, decision, showPackage) }
         list.addView(row)
+        return row
     }
 
     private fun displayName(key: String): String =
@@ -81,7 +89,7 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
         sheet
             .choice(getString(R.string.launch_access_allow), current = current == CallerDecision.ALLOW) {
                 store.setDecision(key, CallerDecision.ALLOW)
-                render()
+                render(key)
             }
             .choice(
                 getString(R.string.launch_access_block),
@@ -89,11 +97,11 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
                 tone = Sheet.Tone.DANGER,
             ) {
                 store.setDecision(key, CallerDecision.BLOCK)
-                render()
+                render(key)
             }
             .choice(R.string.launch_access_remove) {
                 store.setDecision(key, null)
-                render()
+                render(key)
             }
             .show()
     }
