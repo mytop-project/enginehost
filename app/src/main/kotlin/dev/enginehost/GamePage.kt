@@ -209,18 +209,24 @@ class GamePage(
         }, failed = {
             if (folder == game && current == generation) {
                 val container = root.findViewById<android.widget.LinearLayout>(R.id.gameSections)
+                val restoreFocus = container.hasFocus() && !container.isInTouchMode
                 container.removeAllViews()
                 val retry = activity.layoutInflater.inflate(R.layout.item_primary_button, container, false) as Button
                 retry.setText(R.string.game_sections_retry)
                 retry.setOnClickListener {
-                    retry.isEnabled = false
+                    if (!retry.isClickable) return@setOnClickListener
+                    retry.isClickable = false
                     loadSections(game, status, current)
                 }
                 container.addView(retry)
+                if (restoreFocus) retry.requestFocus()
             }
         }) { sections ->
             if (folder != game || current != generation) return@load
-            GameSectionsView(activity, root.findViewById(R.id.gameSections), game) { refresh() }.show(sections)
+            val container = root.findViewById<android.widget.LinearLayout>(R.id.gameSections)
+            val restoreFocus = container.hasFocus() && !container.isInTouchMode
+            GameSectionsView(activity, container, game) { refresh() }.show(sections)
+            if (restoreFocus && !container.hasFocus()) focusTarget().requestFocus()
         }
     }
 
