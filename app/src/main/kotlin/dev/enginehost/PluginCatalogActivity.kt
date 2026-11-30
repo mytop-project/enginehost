@@ -202,7 +202,7 @@ class PluginCatalogActivity : EnginehostActivity() {
     }
 
     private fun render(message: String? = null) {
-        statusText.text = message ?: catalogStatus()
+        statusText.text = if (refreshing) getString(R.string.refreshing_message) else message ?: catalogStatus()
         refreshButton.setText(if (refreshing) R.string.refreshing else R.string.refresh_all)
         refreshButton.isEnabled = !refreshing
         catalogStreamValue.text = streamName(updateCheck.stream)
@@ -211,14 +211,15 @@ class PluginCatalogActivity : EnginehostActivity() {
             readRequested()
             readSnapshot()
         }, failed = {
-            if (generation == renderGeneration) {
-                statusText.text = getString(R.string.catalog_load_failed)
+            if (generation == renderGeneration && !refreshing) {
+                statusText.append("\n")
+                statusText.append(getString(R.string.catalog_load_failed))
             }
         }) { read ->
             if (generation != renderGeneration) return@load
             snapshot = read
             // The game's own title is known once its config is read, here.
-            if (message == null) statusText.text = catalogStatus()
+            if (message == null && !refreshing) statusText.text = catalogStatus()
             renderOrigins()
             renderQuickAdd()
             renderSourcesToggle()
@@ -992,7 +993,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         if (refreshing) return
         automaticRefreshAttempted = true
         refreshing = true
-        render(getString(R.string.refreshing_message))
+        render()
         Async.load(this, work = {
             // runAll, not run(origins.all()): an official repository the index
             // has just introduced is part of this refresh, and the third-party

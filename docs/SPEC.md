@@ -748,6 +748,7 @@ Add a core tries one automatic refresh per visit when the catalog has sources bu
 With no cached releases to display, Add a core shows the refresh in progress and reports failures for the current sources. It offers a channel switch only after it can establish that another channel has releases.
 
 Within the same visit, changing channels or returning from another screen keeps outstanding refresh errors visible for the current catalog sources.
+If reading the saved catalog also fails, the screen shows that error alongside the refresh result. During a refresh, the status continues to show that Enginehost is checking for releases.
 
 While the catalog refreshes, cached release cards remain visible and their install actions wait for the refresh to finish.
 
