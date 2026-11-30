@@ -245,7 +245,7 @@ class GameScanActivity : EnginehostActivity() {
         progress.visibility = if (running) View.VISIBLE else View.GONE
         val summary = state.summary
         val text = when {
-            state.scanFailed -> getString(R.string.scan_failed)
+            state.scanFailed -> getString(R.string.scan_run_failed)
             state.measurementStopped -> getString(R.string.scan_measurement_stopped, state.found, state.measured)
             state.phase == ScanController.Phase.SCANNING && summary == null ->
                 getString(R.string.scan_running, state.directoriesExamined, state.found)

@@ -93,6 +93,7 @@
     <string name="scan_choose">Choose a folder</string>
     <string name="scan_running">Scanning… %1$d folders, %2$d games so far.</string>
     <string name="scan_failed">Couldn\'t finish scanning. Check that the folder is available, then rescan.</string>
+    <string name="scan_run_failed">Couldn\'t finish the scan. Use Rescan to try again.</string>
     <string name="scan_restore_folder_failed">Couldn\'t restore the last scanned folder. Choose a folder to continue.</string>
     <string name="scan_already_running">A folder scan is already running. Stop it or wait for it to finish.</string>
     <string name="scan_measuring">Measuring sizes… %1$d done.</string>

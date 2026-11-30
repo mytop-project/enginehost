@@ -164,10 +164,12 @@ class GameScanner(
         val batchFindings = ArrayList<GameFinding>()
         val batchUnchanged = ArrayList<String>()
         val batchNegatives = ArrayList<Pair<String, Long>>()
+        var writeFailure: Throwable? = null
 
         fun flush() {
             if (batchFindings.isEmpty() && batchUnchanged.isEmpty() && batchNegatives.isEmpty()) return
             runCatching { store.save(runId, batchFindings.toList(), batchUnchanged.toList(), batchNegatives.toList()) }
+                .onFailure { if (writeFailure == null) writeFailure = it }
             batchFindings.clear()
             batchUnchanged.clear()
             batchNegatives.clear()
@@ -321,9 +323,15 @@ class GameScanner(
             }
         }
         synchronized(lock) { flush() }
-        if (dropped.isNotEmpty()) runCatching { store.remove(dropped) }
-        // An unreadable subtree cannot tell us which of its previously indexed games are gone.
-        store.finishRun(runId, rootPath, complete = !stopped.get() && !cancelled && unreadable.get() == 0)
+        if (dropped.isNotEmpty() && writeFailure == null) {
+            runCatching { store.remove(dropped) }.onFailure { writeFailure = it }
+        }
+        // Keep previous results if the scan could not read or record everything it visited.
+        store.finishRun(
+            runId, rootPath,
+            complete = !stopped.get() && !cancelled && unreadable.get() == 0 && writeFailure == null,
+        )
+        writeFailure?.let { throw it }
         synchronized(lock) {
             listener.onFinished(
                 Summary(examined.get(), foundCount.get(), unchangedCount.get(), stopped.get() || cancelled, unreadable.get()),
