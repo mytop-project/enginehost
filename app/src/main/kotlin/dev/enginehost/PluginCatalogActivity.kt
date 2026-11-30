@@ -783,17 +783,31 @@ class PluginCatalogActivity : EnginehostActivity() {
                     installButton.text = unavailableLabel
                 }
                 installButton.isEnabled = unavailableLabel == null && !refreshing
-                installButton.setOnClickListener { view ->
+                val idleLabel = installButton.text
+                installButton.setOnClickListener {
                     if (refreshing || build.bundleId in installing) return@setOnClickListener
-                    view.isEnabled = false
+                    installButton.isEnabled = false
                     PluginInstaller.install(
                         this@PluginCatalogActivity,
                         build,
                         startError = installStartCheck(),
-                        onStarted = { installing += build.bundleId },
+                        onStarted = {
+                            installing += build.bundleId
+                            installButton.setText(R.string.installing)
+                        },
                         onError = { message ->
                             installing.remove(build.bundleId)
-                            if (view.isAttachedToWindow) view.isEnabled = !refreshing else renderReleases()
+                            if (installButton.isAttachedToWindow) {
+                                installButton.text = idleLabel
+                                installButton.isEnabled = !refreshing
+                                if (installButton.isEnabled && !installButton.isInTouchMode && currentFocus == null) {
+                                    installButton.requestFocus()
+                                }
+                            } else {
+                                renderReleases()
+                                if (!releaseList.isInTouchMode) selectPrimaryAction()
+                            }
+                            if (!refreshing) statusText.text = message
                             toast(message)
                         },
                         onStatus = { status ->
