@@ -46,14 +46,21 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
         // caller out of offerAddCaller's own query, but it should never
         // keep it off this list once it has really called (owner, build
         // 234 follow-up).
-        val keys = (decided.keys + CallerSightingsStore(this).all()).distinct().sortedBy { displayName(it) }
-        emptyState.visibility = if (keys.isEmpty()) View.VISIBLE else View.GONE
-        keys.forEach { key -> addRow(key, decided[key]) }
+        val labels = (decided.keys + CallerSightingsStore(this).all()).associateWith(::displayName)
+        val labelCounts = labels.values.groupingBy { it }.eachCount()
+        emptyState.visibility = if (labels.isEmpty()) View.VISIBLE else View.GONE
+        labels.entries.sortedWith(compareBy({ it.value }, { it.key })).forEach { (key, label) ->
+            addRow(key, label, decided[key], labelCounts.getValue(label) > 1)
+        }
     }
 
-    private fun addRow(key: String, decision: CallerDecision?) {
+    private fun addRow(key: String, label: String, decision: CallerDecision?, showPackage: Boolean) {
         val row = layoutInflater.inflate(R.layout.item_caller_access, list, false)
-        row.findViewById<TextView>(R.id.callerName).text = displayName(key)
+        row.findViewById<TextView>(R.id.callerName).text = label
+        if (showPackage) row.findViewById<TextView>(R.id.callerPackage).apply {
+            text = key
+            visibility = View.VISIBLE
+        }
         row.findViewById<TextView>(R.id.callerDecisionValue).setText(
             when (decision) {
                 CallerDecision.ALLOW -> R.string.launch_access_allowed
@@ -61,16 +68,17 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
                 null -> R.string.launch_access_ask
             },
         )
-        row.setOnClickListener { offerChange(key, decision) }
+        row.setOnClickListener { offerChange(key, decision, showPackage) }
         list.addView(row)
     }
 
     private fun displayName(key: String): String =
         CallerLabels.of(this, key)
 
-    private fun offerChange(key: String, current: CallerDecision?) {
-        Sheet(this)
-            .title(displayName(key))
+    private fun offerChange(key: String, current: CallerDecision?, showPackage: Boolean) {
+        val sheet = Sheet(this).title(displayName(key))
+        if (showPackage) sheet.message(key)
+        sheet
             .choice(getString(R.string.launch_access_allow), current = current == CallerDecision.ALLOW) {
                 store.setDecision(key, CallerDecision.ALLOW)
                 render()
@@ -134,7 +142,9 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
             }
             val detail = listOfNotNull(role, candidate.packageName.takeIf { labelCounts.getValue(candidate.label) > 1 })
                 .joinToString(" · ").ifEmpty { null }
-            sheet.choice(candidate.label, detail) { offerChange(candidate.packageName, null) }
+            sheet.choice(candidate.label, detail) {
+                offerChange(candidate.packageName, null, labelCounts.getValue(candidate.label) > 1)
+            }
         }
     }
 }
