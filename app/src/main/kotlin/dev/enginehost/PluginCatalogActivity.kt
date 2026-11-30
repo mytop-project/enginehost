@@ -49,7 +49,7 @@ class PluginCatalogActivity : EnginehostActivity() {
     private var autoAttempted = false
     /** Whether this visit has already tried refreshing the catalog. */
     private var automaticRefreshAttempted = false
-    private var catalogRefreshFailed = false
+    private var catalogRefreshError: String? = null
     @Volatile private var requestedConfig: EngineConfig? = null
 
     /** Whether [requestedConfig] was read; it is read once, by the first render's worker. */
@@ -192,8 +192,17 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     private fun intro(): String = launchedFor()?.let { getString(R.string.catalog_for_game, it) } ?: getString(R.string.catalog_intro)
 
+    private fun catalogStatus(): String {
+        catalogRefreshError?.let { return it }
+        val current = origins.all().toSet()
+        val outcomes = lastOutcomes.filterKeys { it in current }
+        return if (outcomes.values.any { it is OriginOutcome.Failed }) {
+            refreshSummary(outcomes, pendingUpdates = 0) ?: intro()
+        } else intro()
+    }
+
     private fun render(message: String? = null) {
-        statusText.text = message ?: intro()
+        statusText.text = message ?: catalogStatus()
         refreshButton.setText(if (refreshing) R.string.refreshing else R.string.refresh_all)
         refreshButton.isEnabled = !refreshing
         catalogStreamValue.text = streamName(updateCheck.stream)
@@ -209,7 +218,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             if (generation != renderGeneration) return@load
             snapshot = read
             // The game's own title is known once its config is read, here.
-            if (message == null) statusText.text = intro()
+            if (message == null) statusText.text = catalogStatus()
             renderOrigins()
             renderQuickAdd()
             renderSourcesToggle()
@@ -515,7 +524,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             // yet" and "there is genuinely nothing there".
             val failure = lastOutcomes.entries.firstOrNull { it.key in allOrigins && it.value is OriginOutcome.Failed }
             releasesEmptyState.text = when {
-                catalogRefreshFailed -> getString(R.string.catalog_refresh_failed)
+                catalogRefreshError != null -> getString(R.string.catalog_refresh_failed)
                 failure != null -> {
                     val reason = failureText((failure.value as OriginOutcome.Failed).reason)
                     getString(R.string.releases_unavailable, getString(R.string.catalog_origin_failure, failure.key, reason))
@@ -524,7 +533,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                 moreAdventurous.isNotEmpty() -> streamEmptyMessage(moreAdventurous)
                 else -> getString(R.string.releases_none_published)
             }
-            renderStreamSwitchActions(if (!catalogRefreshFailed && failure == null) moreAdventurous else emptyList())
+            renderStreamSwitchActions(if (catalogRefreshError == null && failure == null) moreAdventurous else emptyList())
         } else {
             releasesEmptyState.visibility = View.GONE
             renderStreamSwitchActions(emptyList())
@@ -577,7 +586,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             } == true
         if (
             autoInstall && !autoAttempted && !refreshing &&
-            !catalogRefreshFailed && nextToInstall != null && nextToInstall.bundleId !in installing &&
+            catalogRefreshError == null && nextToInstall != null && nextToInstall.bundleId !in installing &&
             lastOutcomes[nextToInstall.origin] !is OriginOutcome.Failed
         ) {
             autoAttempted = true
@@ -1001,11 +1010,11 @@ class PluginCatalogActivity : EnginehostActivity() {
             outcomes to runCatching { updateCheck.pending().size }.getOrDefault(0)
         }, failed = { error ->
             refreshing = false
-            catalogRefreshFailed = true
-            render(ErrorText.of(this, error, R.string.catalog_refresh_failed))
+            catalogRefreshError = ErrorText.of(this, error, R.string.catalog_refresh_failed)
+            render()
         }) { (outcomes, pending) ->
             refreshing = false
-            catalogRefreshFailed = false
+            catalogRefreshError = null
             lastOutcomes = outcomes
             render(refreshSummary(outcomes, pending))
         }
