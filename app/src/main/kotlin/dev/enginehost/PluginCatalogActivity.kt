@@ -793,7 +793,11 @@ class PluginCatalogActivity : EnginehostActivity() {
                             if (view.isAttachedToWindow) view.isEnabled = !refreshing else renderReleases()
                             toast(message)
                         },
-                        onStatus = { status -> Async.onMain(this@PluginCatalogActivity) { statusText.text = status.text } },
+                        onStatus = { status ->
+                            Async.onMain(this@PluginCatalogActivity) {
+                                if (!refreshing) statusText.text = status.text
+                            }
+                        },
                     )
                 }
                 olderList.addView(row)
@@ -882,9 +886,13 @@ class PluginCatalogActivity : EnginehostActivity() {
                 onError = { message ->
                     Async.onMain(this@PluginCatalogActivity) {
                         installing.remove(plugin.bundleId)
-                        progress.visibility = View.GONE
-                        button.isEnabled = !refreshing
-                        button.text = idleLabel
+                        if (button.isAttachedToWindow) {
+                            progress.visibility = View.GONE
+                            button.isEnabled = !refreshing
+                            button.text = idleLabel
+                        } else {
+                            renderReleases()
+                        }
                         toast(message)
                     }
                 },
