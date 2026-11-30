@@ -83,9 +83,8 @@ object GameArt {
 
     /** Keeps [uri]'s picture as [gameFolder]'s, scaled down; reads and writes files, so off the main thread. */
     fun choose(context: Context, gameFolder: File, uri: Uri) {
-        val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
-            val bytes = input.readBytes()
-            decodeScaled(bytes, CHOSEN_PX)
+        val bitmap = decodeScaled(CHOSEN_PX) { options ->
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         } ?: throw IllegalArgumentException("That file is not a picture")
         val target = chosenFile(context, gameFolder)
         val directory = requireNotNull(target.parentFile)
@@ -174,14 +173,16 @@ object GameArt {
         return MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
     }
 
-    private fun decodeScaled(bytes: ByteArray, edge: Int): Bitmap? {
+    private fun decodeScaled(bytes: ByteArray, edge: Int): Bitmap? =
+        decodeScaled(edge) { options -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }
+
+    private fun decodeScaled(edge: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        decode(bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= edge) sample *= 2
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return null
+        val decoded = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         return scale(decoded, edge)
     }
 
