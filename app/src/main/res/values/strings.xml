@@ -66,7 +66,7 @@
     <string name="needs_native_access">Launching needs folder access. Game setup works without it</string>
     <string name="game_folder_unavailable">That game folder is not available right now</string>
     <string name="remove_game_title">Remove from Enginehost?</string>
-    <string name="remove_game_message">Only the shortcut goes. The game and its saves stay where they are.</string>
+    <string name="remove_game_message">Only the shortcut for %1$s goes. The game and its saves stay where they are.</string>
 
     <string name="search_hint">Search</string>
     <string name="search_no_matches">No games match.</string>

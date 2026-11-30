@@ -292,6 +292,7 @@ class GamePage(
      */
     private fun showManage() {
         val game = folder ?: return
+        val title = root.findViewById<TextView>(R.id.gameTitle).text.toString().ifBlank { game.name }
         Sheet(activity)
             .title(R.string.action_manage)
             .apply {
@@ -306,7 +307,7 @@ class GamePage(
                 if (chosenPicture) choice(R.string.action_own_picture) { ownPicture(game) }
             }
             .choice(R.string.action_report) { activity.startActivity(ProblemReportActivity.intent(activity, game)) }
-            .choice(R.string.action_remove, Sheet.Tone.DANGER) { confirmRemove(game) }
+            .choice(R.string.action_remove, Sheet.Tone.DANGER) { confirmRemove(game, title) }
             .show()
     }
 
@@ -360,10 +361,10 @@ class GamePage(
         GameRunner.run(activity, game)
     }
 
-    private fun confirmRemove(game: File) {
+    private fun confirmRemove(game: File, title: String) {
         Sheet(activity)
             .title(R.string.remove_game_title)
-            .message(R.string.remove_game_message)
+            .message(activity.getString(R.string.remove_game_message, title))
             .choice(R.string.remove, Sheet.Tone.DANGER) {
                 val library = GameLibraryStore(activity.applicationContext)
                 Async.load(activity, work = { library.forget(game) }, failed = { error ->
