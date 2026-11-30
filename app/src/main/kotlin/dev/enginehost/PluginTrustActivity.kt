@@ -491,7 +491,15 @@ class PluginTrustActivity : EnginehostActivity() {
                 )).joinToString("\n"),
             )
         if (!facts.legacyRefused && facts.state != PluginTrustState.DENIED && plugin.signerIdentity.isNotBlank()) {
-            sheet.choice(R.string.deny, Sheet.Tone.DANGER) { trust.deny(plugin); render() }
+            sheet.choice(R.string.deny, Sheet.Tone.DANGER) {
+                try {
+                    trust.deny(plugin)
+                } catch (error: RuntimeException) {
+                    val message = ErrorText.of(this, error, R.string.plugin_denial_failed)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+                render()
+            }
         }
         sheet.choice(R.string.close) {}
         sheet.show()

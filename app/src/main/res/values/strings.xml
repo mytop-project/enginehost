@@ -175,6 +175,7 @@
     <string name="trust_for_game">%1$s needs this core approved to start. Approve it and the game starts.</string>
     <string name="trust_approved_launch_again">This build is approved. If the game didn\'t start, return to it and try launching again.</string>
     <string name="plugin_approval_failed">Couldn\'t approve this plugin build.</string>
+    <string name="plugin_denial_failed">Couldn\'t deny this plugin build.</string>
     <string name="trust_intro">Cores run game engines, the way RetroArch cores run emulators. A core runs inside Enginehost with its file access, so approve the ones you trust.</string>
     <string name="trust_empty">No cores installed yet. Use Add to find some.</string>
     <string name="updates_heading">Updates</string>
