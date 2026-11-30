@@ -396,24 +396,17 @@ class GameLibraryStore(context: Context) : ScanStore {
             .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
     }
 
-    /** Stores what is now known about a game that was added bare; [finding] null means nothing recognised it. */
-    fun classify(path: String, finding: GameFinding?) {
+    /** Updates a still-pending game. A missing finding means nothing recognised the folder. */
+    fun classify(path: String, finding: GameFinding?): Boolean {
         val db = helper.writableDatabase
-        if (finding == null) {
-            val values = ContentValues().apply {
-                put("classified", 1)
-                put("platforms", BuildPlatform.UNKNOWN.bit)
-            }
-            db.update("games", values, "path = ?", arrayOf(path))
-        } else {
-            db.beginTransaction()
-            try {
-                writeFinding(db, finding.copy(path = path), seenRun = 0, resetSize = false)
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
-            }
+        if (finding != null) {
+            return writeFinding(db, finding.copy(path = path), seenRun = 0, resetSize = false, pendingOnly = true)
         }
+        val values = ContentValues().apply {
+            put("classified", 1)
+            put("platforms", BuildPlatform.UNKNOWN.bit)
+        }
+        return db.update("games", values, "path = ? AND classified = 0", arrayOf(path)) > 0
     }
 
     /** Paths whose size has not been measured, optionally only those under [root]. */
@@ -528,7 +521,9 @@ class GameLibraryStore(context: Context) : ScanStore {
      * Writes one finding over its row, keeping what only the person decided:
      * whether it is on Home, when it was added and when it was played.
      */
-    private fun writeFinding(db: SQLiteDatabase, finding: GameFinding, seenRun: Long, resetSize: Boolean) {
+    private fun writeFinding(
+        db: SQLiteDatabase, finding: GameFinding, seenRun: Long, resetSize: Boolean, pendingOnly: Boolean = false,
+    ): Boolean {
         val file = File(finding.path)
         val values = ContentValues().apply {
             put("parent", file.parent.orEmpty())
@@ -550,11 +545,14 @@ class GameLibraryStore(context: Context) : ScanStore {
             put("seen_run", seenRun)
             if (resetSize) put("size_bytes", -1)
         }
-        if (db.update("games", values, "path = ?", arrayOf(finding.path)) == 0) {
+        val where = if (pendingOnly) "path = ? AND classified = 0" else "path = ?"
+        if (db.update("games", values, where, arrayOf(finding.path)) == 0) {
+            if (pendingOnly) return false
             values.put("path", finding.path)
             values.put("found_at", System.currentTimeMillis())
             db.insertWithOnConflict("games", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         }
+        return true
     }
 
     companion object {

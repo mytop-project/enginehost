@@ -79,10 +79,11 @@ object LibraryClassifier {
         val library = GameLibraryStore(context)
         val analyzer by lazy { FolderAnalyzer(EngineRegistryStore.rows(context)) }
         var classified = 0
+        var changed = false
         var afterPath = after
         while (classified < BATCH) {
             val waiting = library.unclassified(BATCH - classified, afterPath)
-            if (waiting.isEmpty()) return Pass(classified > 0, null)
+            if (waiting.isEmpty()) return Pass(changed, null)
             afterPath = waiting.last()
             for (path in waiting) {
                 val folder = File(path)
@@ -95,11 +96,11 @@ object LibraryClassifier {
                     if (analysis.isFailure) continue
                     finding = analysis.getOrNull()
                 }
-                library.classify(path, finding)
+                if (library.classify(path, finding)) changed = true
                 classified++
             }
         }
-        return Pass(changed = true, nextAfter = afterPath)
+        return Pass(changed, nextAfter = afterPath)
     }
 
     /** A game's own config (its folder's enginehost.json, else Game setup's) is what Play runs, so it is also what the library says. */
