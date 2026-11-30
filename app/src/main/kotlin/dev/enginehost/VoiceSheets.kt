@@ -154,20 +154,28 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
         Sheet(activity).title(R.string.voices_remove).apply {
             inventory.forEach { (id, model) ->
                 choice(model?.label ?: id, detail = model?.let(::describe) ?: activity.getString(R.string.voices_unreadable)) {
-                    if (modelChangeBusy()) return@choice
-                    changeModel(work = {
-                        VoiceModels.remove(activity.applicationContext, id)
-                        if (text.voiceModel == id) text.voiceModel = ""
-                    }) { result ->
-                        if (result.isSuccess) {
-                            changed()
-                        } else {
-                            Toast.makeText(activity, R.string.voices_remove_failed, Toast.LENGTH_LONG).show()
-                        }
-                    }
+                    removeModel(id)
                 }
             }
         }.show()
+    }
+
+    private fun removeModel(id: String) {
+        if (modelChangeBusy()) return
+        changeModel(work = {
+            VoiceModels.remove(activity.applicationContext, id)
+            if (text.voiceModel == id) text.voiceModel = ""
+        }) { result ->
+            if (result.isSuccess) {
+                changed()
+            } else {
+                Sheet(activity).warning().title(R.string.voices_remove)
+                    .message(R.string.voices_remove_failed)
+                    .choice(R.string.close) {}
+                    .choice(R.string.plugin_updates_load_retry) { removeModel(id) }
+                    .show()
+            }
+        }
     }
 
     /** The games with characters heard, then a game's characters, then one character's voice. */
