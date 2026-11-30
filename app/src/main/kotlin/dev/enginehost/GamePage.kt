@@ -150,10 +150,14 @@ class GamePage(
             } catch (error: Exception) {
                 Async.onMain(activity) {
                     if (folder != game || current != generation) return@onMain
+                    val sections = root.findViewById<android.view.ViewGroup>(R.id.gameSections)
+                    val restoreFocus = !retry.isInTouchMode && (playButton.hasFocus() || sections.hasFocus())
                     playButton.isEnabled = false
+                    sections.removeAllViews()
                     retry.visibility = View.VISIBLE
                     retry.setOnClickListener { if (retry.isClickable) refresh() }
                     retry.isClickable = true
+                    if (restoreFocus) retry.requestFocus()
                     statusView.apply {
                         text = ErrorText.of(activity, error, R.string.game_details_failed)
                         visibility = View.VISIBLE
