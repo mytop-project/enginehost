@@ -141,6 +141,9 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun render() {
         val generation = ++listGeneration
+        // An update result from the previous installed snapshot is stale as soon as we reload it.
+        updatesGeneration++
+        updatesPanel.visibility = View.GONE
         val requestedPackage = intent.getStringExtra(EXTRA_BUNDLE)
         if (list.childCount == 0) {
             emptyState.setText(R.string.plugin_installed_loading)
@@ -225,7 +228,7 @@ class PluginTrustActivity : EnginehostActivity() {
                     setText(R.string.plugin_updates_load_retry)
                     setOnClickListener {
                         isEnabled = false
-                        renderUpdates(installed)
+                        render()
                     }
                 }
                 updatesPanel.addView(row)
