@@ -178,12 +178,16 @@ class GameScanner(
 
         fun overBatch() = batchFindings.size + batchUnchanged.size + batchNegatives.size >= BATCH
 
-        // Reported on every path through a visit, including the early returns for a
-        // game root, an unreadable folder and an unresolvable path, so the count a
-        // listener hears always matches the folders actually examined. Each thread
-        // reports the value it got, so no multiple of PROGRESS_EVERY is skipped.
-        fun progress(n: Int) {
-            if (n % PROGRESS_EVERY == 0) synchronized(lock) { listener.onProgress(n, foundCount.get()) }
+        val completed = AtomicInteger()
+        var lastProgress = 0
+        fun reportFolderCompleted() {
+            val count = completed.incrementAndGet()
+            if (count % PROGRESS_EVERY == 0) synchronized(lock) {
+                if (count > lastProgress) {
+                    lastProgress = count
+                    listener.onProgress(count, foundCount.get())
+                }
+            }
         }
 
         fun noteGameFolder(dir: File) {
@@ -210,14 +214,14 @@ class GameScanner(
 
         lateinit var submit: (File, Int) -> Unit
 
-        fun nextFolderNumber(): Int? {
+        fun reserveFolder(): Boolean {
             while (!cancelled) {
                 val count = examined.get()
                 if (count >= maxDirectories) break
-                if (examined.compareAndSet(count, count + 1)) return count + 1
+                if (examined.compareAndSet(count, count + 1)) return true
             }
             stopped.set(true)
-            return null
+            return false
         }
 
         fun visit(dir: File, depth: Int) {
@@ -229,13 +233,13 @@ class GameScanner(
             if (canonical == null) {
                 // Could not even resolve the path (broken symlink, FUSE hiccup). The scanner still
                 // attempted this folder, so it counts like any other unreadable entry.
-                val n = nextFolderNumber() ?: return
+                if (!reserveFolder()) return
                 unreadable.incrementAndGet()
-                progress(n)
+                reportFolderCompleted()
                 return
             }
             if (!seen.add(canonical)) return
-            val n = nextFolderNumber() ?: return
+            if (!reserveFolder()) return
             try {
                 val entries = lister(dir)
                 if (entries == null) {
@@ -283,7 +287,7 @@ class GameScanner(
                     stopped.set(true)
                 }
             } finally {
-                progress(n)
+                reportFolderCompleted()
             }
         }
 
