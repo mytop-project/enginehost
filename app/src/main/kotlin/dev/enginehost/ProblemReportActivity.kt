@@ -30,7 +30,7 @@ class ProblemReportActivity : EnginehostActivity() {
     /** The report is never blocked on the game field -- see [fill] -- so Share is always where the pad starts. */
     override fun primaryAction(): View? = findViewById(R.id.shareReportButton)
 
-    private var log: String = ""
+    private var reportReady = false
     private var symptom: String = ""
 
     /** The game folder's own name, blanked out of the report when the person clears the game field. */
@@ -47,7 +47,9 @@ class ProblemReportActivity : EnginehostActivity() {
         val symptoms = resources.getStringArray(R.array.report_symptoms)
         // A runtime that died after starting closed; one that died before its
         // first frame never started. The person can still change it.
+        val restoredSymptom = savedInstanceState?.getInt(STATE_SYMPTOM, -1) ?: -1
         symptom = when {
+            restoredSymptom in symptoms.indices -> symptoms[restoredSymptom]
             // The caller knows best: a running game's menu, or the question about a black screen.
             intent.hasExtra(EXTRA_SYMPTOM) -> symptoms[intent.getIntExtra(EXTRA_SYMPTOM, 0).coerceIn(symptoms.indices)]
             !intent.hasExtra(EXTRA_CRASH_REASON) -> symptoms.first()
@@ -87,6 +89,12 @@ class ProblemReportActivity : EnginehostActivity() {
         findViewById<Button>(R.id.saveReportButton).setOnClickListener {
             runCatching { saveTo.launch(getString(R.string.report_file_name, text(R.id.reportGame).ifBlank { getString(R.string.app_name) })) }
                 .onFailure { toast(R.string.report_save_failed) }
+        }
+
+        // Android restores the edit fields by ID; filling them again would replace deliberately cleared fields.
+        if (savedInstanceState?.getBoolean(STATE_REPORT_READY) == true) {
+            enableReportActions()
+            return
         }
 
         Async.load(this, work = { ProblemReport.gather(this, gameFolder) }, failed = { error ->
@@ -134,7 +142,17 @@ class ProblemReportActivity : EnginehostActivity() {
             )
         } ?: failure.orEmpty()
         if (text(R.id.reportLog).isBlank()) field(R.id.reportLog).setText(combined)
-        log = combined
+        enableReportActions()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_REPORT_READY, reportReady)
+        outState.putInt(STATE_SYMPTOM, resources.getStringArray(R.array.report_symptoms).indexOf(symptom))
+    }
+
+    private fun enableReportActions() {
+        reportReady = true
         findViewById<Button>(R.id.shareReportButton).isEnabled = true
         findViewById<Button>(R.id.copyReportButton).isEnabled = true
         findViewById<Button>(R.id.sendReportButton).isEnabled = true
@@ -218,6 +236,8 @@ class ProblemReportActivity : EnginehostActivity() {
         private const val EXTRA_CRASH_TRACE = "crashTrace"
         private const val EXTRA_CRASH_BEFORE_START = "crashBeforeStart"
         private const val EXTRA_SYMPTOM = "symptom"
+        private const val STATE_SYMPTOM = "reportSymptom"
+        private const val STATE_REPORT_READY = "reportReady"
 
         /** Positions in R.array.report_symptoms, for a caller that knows which applies. */
         const val SYMPTOM_BLACK_SCREEN = 2
