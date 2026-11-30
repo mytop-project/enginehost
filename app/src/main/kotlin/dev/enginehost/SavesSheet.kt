@@ -206,7 +206,10 @@ class SavesSheet(
     }
 
     private fun exportTo(destination: File) =
-        run(R.string.saves_copying, R.string.saves_export_result, R.string.saves_export_failed) { count ->
+        run(
+            R.string.saves_copying, R.string.saves_export_result, R.string.saves_export_failed,
+            failureAction = R.string.saves_choose_another_folder to ::pickDestination,
+        ) { count ->
             val name = activity.getString(R.string.saves_copy_folder, game.name)
             val (target, copied) = try {
                 SaveBackups.copyTo(saves.sources, destination, name, count)
@@ -226,6 +229,7 @@ class SavesSheet(
         resultTitle: Int,
         failure: Int = R.string.saves_failed,
         initialMessage: Int? = null,
+        failureAction: Pair<Int, () -> Unit>? = null,
         work: ((Int) -> Unit) -> String,
     ) {
         if (!activeOperations.add(operationKey)) {
@@ -254,12 +258,18 @@ class SavesSheet(
                         }
                     }
                 }
-            }.getOrElse { ErrorText.of(activity, it, failure) }
-        }) { outcome ->
+            }
+        }) { result ->
             activeOperations.remove(operationKey)
+            val outcome = result.getOrElse { ErrorText.of(activity, it, failure) }
             if (Async.alive(activity)) {
                 progress.dismiss()
-                Sheet(activity).title(resultTitle).message(outcome).choice(R.string.ok) {}.show()
+                Sheet(activity).title(resultTitle).message(outcome).apply {
+                    choice(R.string.ok) {}
+                    if (result.isFailure && failureAction != null) {
+                        choice(failureAction.first, pick = failureAction.second)
+                    }
+                }.show()
             } else {
                 pendingResults[operationKey] = OperationResult(resultTitle, outcome)
             }
