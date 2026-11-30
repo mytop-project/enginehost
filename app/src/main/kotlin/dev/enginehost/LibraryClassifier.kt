@@ -71,16 +71,18 @@ class SupportResolver(private val context: Context) {
 object LibraryClassifier {
     private const val BATCH = 200
 
-    /** Classifies up to a batch of waiting games; true when it changed anything worth redrawing. */
+    data class Pass(val changed: Boolean, val nextAfter: String?)
+
+    /** Classifies a batch and returns a cursor if another batch may be waiting. */
     @Synchronized
-    fun classifyPending(context: Context): Boolean {
+    fun classifyPending(context: Context, after: String?): Pass {
         val library = GameLibraryStore(context)
         val analyzer by lazy { FolderAnalyzer(EngineRegistryStore.rows(context)) }
         var classified = 0
-        var afterPath: String? = null
+        var afterPath = after
         while (classified < BATCH) {
             val waiting = library.unclassified(BATCH - classified, afterPath)
-            if (waiting.isEmpty()) break
+            if (waiting.isEmpty()) return Pass(classified > 0, null)
             afterPath = waiting.last()
             for (path in waiting) {
                 val folder = File(path)
@@ -97,7 +99,7 @@ object LibraryClassifier {
                 classified++
             }
         }
-        return classified > 0
+        return Pass(changed = true, nextAfter = afterPath)
     }
 
     /** A game's own config (its folder's enginehost.json, else Game setup's) is what Play runs, so it is also what the library says. */

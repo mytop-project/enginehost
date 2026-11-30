@@ -362,12 +362,15 @@ class MainActivity : EnginehostActivity() {
     }
 
     /** Games added by hand have no scan behind them; read each folder once, off the main thread, and redraw. */
-    private fun classifyWaitingGames(syncDroidtop: Boolean = true) {
+    private fun classifyWaitingGames(syncDroidtop: Boolean = true, after: String? = null) {
         Async.load(this, work = {
             // droidtop's engine games first (mytop-project/tracker#547), so they are classified with the rest.
             if (syncDroidtop) runCatching { DroidtopLibrary.syncIfDue(applicationContext) }
-            LibraryClassifier.classifyPending(applicationContext)
-        }) { changed -> if (changed) browser.reload() }
+            LibraryClassifier.classifyPending(applicationContext, after)
+        }) { pass ->
+            if (pass.changed) browser.reload()
+            pass.nextAfter?.let { classifyWaitingGames(syncDroidtop = false, after = it) }
+        }
     }
 
     @Deprecated("Uses the platform folder picker result API available at the app's minimum SDK")
