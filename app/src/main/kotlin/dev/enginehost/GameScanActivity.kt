@@ -41,6 +41,7 @@ class GameScanActivity : EnginehostActivity() {
     private var root: String? = null
     private var restoreFolderError: CharSequence? = null
     private var lastPhase = ScanController.Phase.IDLE
+    private var lastSettledScan: ScanController.State? = null
     private var addingGames = false
     private var recentlyAddedPaths = emptySet<String>()
 
@@ -240,7 +241,8 @@ class GameScanActivity : EnginehostActivity() {
     }
 
     private fun onScanState(state: ScanController.State) {
-        if (state.root != null && state.root != root) showRoot(state.root)
+        val changedRoot = state.root != null && state.root != root
+        if (changedRoot) state.root?.let(::showRoot)
         val running = state.phase != ScanController.Phase.IDLE
         chooseButton.isEnabled = !running
         cancelButton.visibility = if (running) View.VISIBLE else View.GONE
@@ -277,7 +279,12 @@ class GameScanActivity : EnginehostActivity() {
             statusText.text = text
         }
         // Results arrive as the scan goes; a settled phase gets one exact reload.
-        if (running) browser.reloadSoon() else if (lastPhase != ScanController.Phase.IDLE) browser.reload()
+        if (running) {
+            browser.reloadSoon()
+        } else if (state.root != null && state !== lastSettledScan) {
+            lastSettledScan = state
+            if (!changedRoot) browser.reload()
+        }
         lastPhase = state.phase
     }
 

@@ -115,7 +115,10 @@ object ScanController {
     private fun publish(next: State) {
         val snapshot = next.copy(stopping = next.phase != Phase.IDLE && stopRequested)
         state = snapshot
-        main.post { observers.forEach { it.onScanState(snapshot) } }
+        main.post {
+            // A returning screen may have already observed a newer snapshot.
+            if (state === snapshot) observers.forEach { it.onScanState(snapshot) }
+        }
     }
 
     /** Starts walking [root]; [full] ignores everything already learned. A scan already running is left alone. */
