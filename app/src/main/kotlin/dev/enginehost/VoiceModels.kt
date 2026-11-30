@@ -119,7 +119,7 @@ object VoiceModels {
                 Formatter.formatShortFileSize(context, available),
             ))
         }
-        val partial = File(root, ".${offered.id}.download")
+        val partial = File.createTempFile(".${offered.id}-", ".download", root)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             // Https only, redirects included (Http): the digest pins the file, and the request still
@@ -164,11 +164,7 @@ object VoiceModels {
      */
     private fun install(context: Context, id: String, label: String, archive: InputStream, supplied: Boolean): Installed {
         val root = root(context).apply { mkdirs() }
-        val staging = File(root, ".$id.staging")
-        if (staging.exists() && !staging.deleteRecursively()) {
-            throw IOException("Enginehost could not clear the previous voice installation files.")
-        }
-        if (!staging.mkdirs()) throw IOException("Enginehost could not prepare storage for the voice model.")
+        val staging = Files.createTempDirectory(root.toPath(), ".$id-").toFile()
         try {
             unpack(archive, staging)
             // The model's folder: where its .onnx and tokens.txt are, at the top or one folder down,
@@ -190,14 +186,19 @@ object VoiceModels {
             val relative = File(modelFolder, layout.model).relativeTo(staging).path
             File(staging, DESCRIPTOR).writeText(JSONObject().put("label", label).put("model", relative).put("supplied", supplied).toString())
             if (read(staging) == null) throw IOException("Could not read the unpacked voice model")
-            val folder = File(root, id)
-            read(folder)?.let { existing ->
-                if (!supplied) return existing
-                throw IOException("A voice model already uses this install folder. Pick the archive again.")
+            return synchronized(this) {
+                val folder = File(root, id)
+                val existing = read(folder)
+                if (existing != null) {
+                    if (supplied) throw IOException("A voice model already uses this install folder. Pick the archive again.")
+                    existing
+                } else {
+                    if (!folder.deleteRecursively() || !staging.renameTo(folder)) {
+                        throw IOException("Could not move the voices into place")
+                    }
+                    read(folder) ?: throw IOException("Couldn't read the installed voices back")
+                }
             }
-            folder.deleteRecursively()
-            if (!staging.renameTo(folder)) throw IOException("Could not move the voices into place")
-            return read(folder) ?: throw IOException("Couldn't read the installed voices back")
         } finally {
             staging.deleteRecursively()
         }
