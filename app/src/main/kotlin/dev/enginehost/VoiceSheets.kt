@@ -103,7 +103,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
                     }
                 }
             }
-        }) { result -> finish(sheet, result) }
+        }) { result -> finish(sheet, result) { fetch(model) } }
     }
 
     /** Asks the system picker for a voice archive; the answer comes to [supplied]. */
@@ -127,17 +127,21 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
                 }
             }.getOrNull()?.substringBefore('.')?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.voices_own)
             VoiceModels.supply(activity.applicationContext, uri, name)
-        }) { result -> finish(sheet, result) }
+        }) { result -> finish(sheet, result, ::supply) }
     }
 
-    private fun finish(sheet: android.app.Dialog, result: Result<VoiceModels.Installed>) {
+    private fun finish(sheet: android.app.Dialog, result: Result<VoiceModels.Installed>, retry: () -> Unit) {
         runCatching { sheet.dismiss() }
         result.onSuccess { model ->
             text.voiceModel = model.id
             changed()
             Toast.makeText(activity, activity.getString(R.string.voices_ready, describe(model)), Toast.LENGTH_LONG).show()
         }.onFailure { error ->
-            Sheet(activity).warning().title(R.string.voices_failed).message(error.message ?: error.javaClass.simpleName).choice(R.string.ok) {}.show()
+            Sheet(activity).warning().title(R.string.voices_failed)
+                .message(error.message ?: error.javaClass.simpleName)
+                .choice(R.string.close) {}
+                .choice(R.string.plugin_updates_load_retry, pick = retry)
+                .show()
         }
     }
 
