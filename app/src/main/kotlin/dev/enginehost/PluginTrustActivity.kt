@@ -33,6 +33,7 @@ class PluginTrustActivity : EnginehostActivity() {
     /** Bumped per render so a stale background update lookup cannot redraw the panel. */
     private var updatesGeneration = 0
     private var updating = false
+    private var confirmingUpdate = false
     private var updatesFocused = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -280,8 +281,16 @@ class PluginTrustActivity : EnginehostActivity() {
 
     /** Installs [updates] one after another, after the warning when any cannot run sandboxed. */
     private fun runUpdates(updates: List<AvailablePlugin>, buttons: List<Button>, pressed: Button) {
-        if (updating) return
-        UnsandboxedWarning.beforeInstall(this, updates, proceed = { installUpdates(updates, buttons, pressed) }, cancel = {})
+        confirmUpdate(updates) { installUpdates(updates, buttons, pressed) }
+    }
+
+    private fun confirmUpdate(updates: List<AvailablePlugin>, proceed: () -> Unit) {
+        if (updating || confirmingUpdate) return
+        confirmingUpdate = true
+        UnsandboxedWarning.beforeInstall(this, updates, proceed = {
+            confirmingUpdate = false
+            proceed()
+        }, cancel = { confirmingUpdate = false })
     }
 
     /** Installs [updates] one after another, then redraws; the button pressed says what is happening. */
@@ -431,9 +440,7 @@ class PluginTrustActivity : EnginehostActivity() {
      * old one is removed here.
      */
     private fun reinstall(plugin: InstalledPlugin, replacement: AvailablePlugin, button: Button) {
-        if (updating) return
-        UnsandboxedWarning.beforeInstall(this, listOf(replacement), proceed = proceed@{
-            if (updating) return@proceed
+        confirmUpdate(listOf(replacement)) {
             updating = true
             button.isEnabled = false
             button.setText(R.string.reinstalling)
@@ -454,7 +461,7 @@ class PluginTrustActivity : EnginehostActivity() {
                 if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 render()
             }
-        }, cancel = {})
+        }
     }
 
     private fun remove(plugin: InstalledPlugin, button: View) {
