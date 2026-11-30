@@ -54,7 +54,8 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     }
 
     /** Which voices read: the device's own, or an installed model; and getting or removing models. */
-    fun choose() = Async.load(activity, { VoiceModels.installed(activity) }) { installed ->
+    fun choose() = Async.load(activity, { VoiceModels.installed(activity) }) { inventory ->
+        val installed = inventory.values.filterNotNull()
         val selectedModel = text.voiceModel
         val modelUnavailable = selectedModel.isNotEmpty() && installed.none { it.id == selectedModel }
         val message = if (modelUnavailable) R.string.voices_model_unavailable else R.string.voices_message
@@ -72,7 +73,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
             val offered = VoiceModels.OFFERED.filter { o -> installed.none { it.id == o.id } }
             if (offered.isNotEmpty()) choice(R.string.voices_download) { download(offered) }
             choice(R.string.voices_supply) { supply() }
-            if (installed.isNotEmpty()) choice(R.string.voices_remove) { remove(installed) }
+            if (inventory.isNotEmpty()) choice(R.string.voices_remove) { remove(inventory) }
         }.show()
     }
 
@@ -149,14 +150,14 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
         }
     }
 
-    private fun remove(installed: List<VoiceModels.Installed>) {
+    private fun remove(inventory: Map<String, VoiceModels.Installed?>) {
         Sheet(activity).title(R.string.voices_remove).apply {
-            installed.forEach { model ->
-                choice(model.label, detail = describe(model)) {
+            inventory.forEach { (id, model) ->
+                choice(model?.label ?: id, detail = model?.let(::describe) ?: activity.getString(R.string.voices_unreadable)) {
                     if (modelChangeBusy()) return@choice
                     changeModel(work = {
-                        VoiceModels.remove(activity.applicationContext, model.id)
-                        if (text.voiceModel == model.id) text.voiceModel = ""
+                        VoiceModels.remove(activity.applicationContext, id)
+                        if (text.voiceModel == id) text.voiceModel = ""
                     }) { result ->
                         if (result.isSuccess) {
                             changed()

@@ -59,11 +59,12 @@ object VoiceModels {
 
     private fun root(context: Context) = File(context.filesDir, "voices")
 
-    /** The models installed, by label. */
-    fun installed(context: Context): List<Installed> =
+    /** Installed directories, including unavailable models that the user can still remove. */
+    fun installed(context: Context): Map<String, Installed?> =
         root(context).listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }
-            .mapNotNull { read(it) }
-            .sortedBy { it.label.lowercase() }
+            .map { it.name to read(it) }
+            .sortedBy { (id, model) -> (model?.label ?: id).lowercase() }
+            .toMap()
 
     fun find(context: Context, id: String): Installed? =
         File(root(context), id).takeIf { it.isDirectory && id.isNotBlank() && '/' !in id && !id.startsWith(".") }?.let(::read)
@@ -91,7 +92,8 @@ object VoiceModels {
 
     /** Removes an installed model, and with it every character's choice among its voices. */
     fun remove(context: Context, id: String) {
-        val folder = find(context, id)?.let { File(root(context), id) } ?: return
+        if (id.isBlank() || id.startsWith(".") || '/' in id || '\\' in id) return
+        val folder = File(root(context), id)
         check(folder.deleteRecursively()) { "Could not remove the voice model" }
         CharacterVoices(context).forgetModel(id)
     }

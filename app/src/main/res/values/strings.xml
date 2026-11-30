@@ -363,6 +363,7 @@
     <string name="voices_ready">Reading aloud with %1$s</string>
     <string name="voices_failed">Couldn\'t add the voices. Try again.</string>
     <string name="voices_remove">Remove voices</string>
+    <string name="voices_unreadable">Unavailable voice model</string>
     <string name="voices_kokoro_en">English voices (Kokoro)</string>
     <string name="voices_kokoro_multi">Voices in many languages (Kokoro)</string>
     <string name="character_voices_row">Character voices</string>
