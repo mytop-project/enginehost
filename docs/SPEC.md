@@ -1020,3 +1020,5 @@ Every push to a release branch builds its resulting tip, even if it only changes
 The library-check workflow runs the same debug build and unit tests with Gradle info-level repository diagnostics. This distinguishes unavailable plugin artifacts and repository transport failures from compilation failures without changing product dependency versions or enabling debug-level header logging. Source: root coordination, 2026-11-27, following two failed Kotlin2.2.21 resolutions while the same Enginehost main commit built successfully in its app workflow.
 
 The folder scan screen keeps showing progress until the scan controller is idle. A walk summary received before the size pass does not indicate that the scan has finished.
+
+Adding scan results checks that each selected game folder is still available before saving it to Home. The scan screen reports skipped folders and counts only the folders added.

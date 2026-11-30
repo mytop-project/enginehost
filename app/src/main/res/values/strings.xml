@@ -113,6 +113,10 @@
     <string name="scan_adding_games">Adding games…</string>
     <string name="scan_add_failed">Couldn\'t add the selected games to the library. Try again.</string>
     <string name="scan_add_shown">Add all shown (%1$d)</string>
+    <plurals name="scan_add_unavailable">
+        <item quantity="one">%d folder is unavailable and was skipped.</item>
+        <item quantity="other">%d folders are unavailable and were skipped.</item>
+    </plurals>
     <plurals name="scan_added_count">
         <item quantity="one">Added %d game</item>
         <item quantity="other">Added %d games</item>
