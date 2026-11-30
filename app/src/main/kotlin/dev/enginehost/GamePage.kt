@@ -268,9 +268,7 @@ class GamePage(
     }
 
     /** Marks or unmarks this game as a favourite; the database is written off the main thread. */
-    private fun toggleFavourite() {
-        val game = folder ?: return
-        val mark = !(favourite ?: return)
+    private fun setFavourite(game: File, mark: Boolean) {
         if (!favouriteWrites.add(game)) return
         val library = GameLibraryStore(activity.applicationContext)
         Async.load(activity, work = { library.setFavourite(game, mark) }, failed = { error ->
@@ -298,9 +296,9 @@ class GamePage(
             .title(R.string.action_manage)
             .apply {
                 when (favourite) {
-                    true -> choice(R.string.action_remove_favourite) { toggleFavourite() }
-                    false -> choice(R.string.action_add_favourite) { toggleFavourite() }
-                    null -> choice(R.string.favourite_read_retry) { refresh() }
+                    true -> choice(R.string.action_remove_favourite) { setFavourite(game, false) }
+                    false -> choice(R.string.action_add_favourite) { setFavourite(game, true) }
+                    null -> choice(R.string.favourite_read_retry) { if (folder == game) refresh() }
                 }
             }
             .choice(R.string.action_choose_picture) { choosePicture(game) }
