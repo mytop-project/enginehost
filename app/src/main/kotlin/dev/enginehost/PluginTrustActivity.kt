@@ -312,12 +312,12 @@ class PluginTrustActivity : EnginehostActivity() {
             }
         }, failed = { error ->
             updating = false
-            showUpdateFailure(ErrorText.of(this, error, R.string.core_install_failed))
+            showPluginChangeFailure(ErrorText.of(this, error, R.string.core_install_failed))
             render()
         }) { failures ->
             updating = false
             if (failures.isNotEmpty()) {
-                showUpdateFailure(getString(R.string.updates_done, updates.size - failures.size, failures.size, failures.joinToString("\n")))
+                showPluginChangeFailure(getString(R.string.updates_done, updates.size - failures.size, failures.size, failures.joinToString("\n")))
             } else {
                 val message = resources.getQuantityString(R.plurals.updates_succeeded, updates.size, updates.size)
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
@@ -326,7 +326,7 @@ class PluginTrustActivity : EnginehostActivity() {
         }
     }
 
-    private fun showUpdateFailure(message: String) {
+    private fun showPluginChangeFailure(message: String) {
         Sheet(this).message(message).choice(R.string.close) {}.show()
     }
 
@@ -462,7 +462,7 @@ class PluginTrustActivity : EnginehostActivity() {
                     onSuccess = { removed -> if (removed) null else getString(R.string.plugin_replacement_cleanup_failed) },
                     onFailure = { ErrorText.of(this, it, R.string.core_install_failed) },
                 )
-                if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                if (message != null) showPluginChangeFailure(message)
                 render()
             }
         }
@@ -482,7 +482,7 @@ class PluginTrustActivity : EnginehostActivity() {
                 val message = removed.exceptionOrNull()?.let {
                     ErrorText.of(this, it, R.string.plugin_remove_failed)
                 } ?: getString(R.string.plugin_remove_failed)
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                showPluginChangeFailure(message)
             }
             render()
         }
