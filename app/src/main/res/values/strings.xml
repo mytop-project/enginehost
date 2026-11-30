@@ -297,7 +297,8 @@
     <string name="component_request_install">Install it</string>
     <string name="component_request_accept_message">It is installed and waiting for you to accept its licence. The game waits while you decide.</string>
     <string name="component_request_accept">Read and accept its licence</string>
-    <string name="component_request_unavailable">None of your core sources publishes it for this version of the engine. The game carries on without it, and may not show everything.</string>
+    <string name="component_request_unavailable">No compatible component was found in the saved catalog. Open the catalog to check your sources, or choose Not now to continue without it.</string>
+    <string name="component_request_check_catalog">Open core catalog</string>
     <string name="component_request_loading">Checking for the component…</string>
     <string name="component_request_load_failed">Could not check for the component. Try again or choose Not now to return to the game.</string>
     <string name="component_request_not_now">Not now</string>

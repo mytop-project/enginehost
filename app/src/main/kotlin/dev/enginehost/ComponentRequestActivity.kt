@@ -113,7 +113,9 @@ class ComponentRequestActivity : EnginehostActivity() {
                 }
                 else -> {
                     message.setText(R.string.component_request_unavailable)
-                    action.visibility = View.GONE
+                    action.setText(R.string.component_request_check_catalog)
+                    action.setOnClickListener { startActivity(Intent(this, PluginCatalogActivity::class.java)) }
+                    action.visibility = View.VISIBLE
                 }
             }
             selectPrimaryAction()
