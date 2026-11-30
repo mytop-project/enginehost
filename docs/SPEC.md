@@ -1028,3 +1028,5 @@ Enginehost keeps previously imported Droidtop games on Home while Droidtop still
 Home refreshes and Droidtop connection-triggered library imports run one at a time. The Home refresh checks when the last import finished before deciding whether to request another listing.
 
 A Droidtop library listing with malformed paths can add valid games. Enginehost requires every row to have a game path before using the listing to remove any imports.
+
+Enginehost Home refreshes its visible library when a Droidtop import adds or removes games, including after a background reconnect.

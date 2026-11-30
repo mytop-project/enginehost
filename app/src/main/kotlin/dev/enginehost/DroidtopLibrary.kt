@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * droidtop's engine games, registered in Enginehost's library (mytop-project/tracker#547;
@@ -18,6 +19,16 @@ object DroidtopLibrary {
     private const val PREFS = "droidtop-library"
     private const val REGISTERED = "registered"
     private const val LAST_SYNC = "lastSync"
+
+    private val observers = CopyOnWriteArrayList<() -> Unit>()
+
+    fun observeChanges(observer: () -> Unit) {
+        observers.addIfAbsent(observer)
+    }
+
+    fun unobserveChanges(observer: () -> Unit) {
+        observers.remove(observer)
+    }
 
     /** Home's own refresh asks at most this often; a connect from droidtop always asks. */
     private const val RESUME_INTERVAL_MS = 10 * 60_000L
@@ -66,7 +77,11 @@ object DroidtopLibrary {
         if (dropped.isNotEmpty()) store.remove(dropped)
         registered -= dropped.toSet()
         prefs.edit().putStringSet(REGISTERED, registered).putLong(LAST_SYNC, System.currentTimeMillis()).apply()
-        if (added.isNotEmpty() || dropped.isNotEmpty()) Log.i(TAG, "droidtop's games: ${added.size} registered, ${dropped.size} dropped")
-        return added.isNotEmpty() || dropped.isNotEmpty()
+        val changed = added.isNotEmpty() || dropped.isNotEmpty()
+        if (changed) {
+            Log.i(TAG, "droidtop's games: ${added.size} registered, ${dropped.size} dropped")
+            observers.forEach { it() }
+        }
+        return changed
     }
 }

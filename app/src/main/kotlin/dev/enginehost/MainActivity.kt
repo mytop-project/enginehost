@@ -37,6 +37,12 @@ class MainActivity : EnginehostActivity() {
     private lateinit var browser: LibraryBrowser
     private lateinit var grid: GridView
     private var emptyStateGeneration = 0
+    private var observingDroidtopLibrary = false
+    private val droidtopLibraryChanged: () -> Unit = {
+        Async.onMain(this) {
+            if (observingDroidtopLibrary) browser.reload()
+        }
+    }
 
     /** The game page in the pane beside the list, on a window wide enough for both; null on a narrow one. */
     private var page: GamePage? = null
@@ -148,6 +154,18 @@ class MainActivity : EnginehostActivity() {
             ?: return hints
         // A opens the game's own screen; Y skips it and plays.
         return hints + Hint("Y", R.string.hint_play) { launchGame(File(focusedGame.path)) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        observingDroidtopLibrary = true
+        DroidtopLibrary.observeChanges(droidtopLibraryChanged)
+    }
+
+    override fun onStop() {
+        observingDroidtopLibrary = false
+        DroidtopLibrary.unobserveChanges(droidtopLibraryChanged)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -339,9 +357,8 @@ class MainActivity : EnginehostActivity() {
     private fun classifyWaitingGames() {
         Async.load(this, work = {
             // droidtop's engine games first (mytop-project/tracker#547), so they are classified with the rest.
-            val registered = runCatching { DroidtopLibrary.syncIfDue(applicationContext) }.getOrDefault(false)
-            val classified = LibraryClassifier.classifyPending(applicationContext)
-            registered || classified
+            runCatching { DroidtopLibrary.syncIfDue(applicationContext) }
+            LibraryClassifier.classifyPending(applicationContext)
         }) { changed -> if (changed) browser.reload() }
     }
 
