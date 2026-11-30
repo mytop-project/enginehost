@@ -52,16 +52,18 @@ class PluginTrustActivity : EnginehostActivity() {
     }
 
     private fun openCatalog() {
-        if (!intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
+        val request = intent
+        if (!request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
             startActivity(Intent(this, PluginCatalogActivity::class.java))
             return
         }
         openCatalogButton.isEnabled = false
         Async.load(this, work = { PendingPluginLaunchStore(this).peek() }, failed = {
             openCatalogButton.isEnabled = true
-            startActivity(Intent(this, PluginCatalogActivity::class.java))
+            if (intent === request) startActivity(Intent(this, PluginCatalogActivity::class.java))
         }) { pending ->
             openCatalogButton.isEnabled = true
+            if (intent !== request) return@load
             val catalog = pending?.let {
                 GameRunner.catalogFor(this, java.io.File(it.gamePath), it.callerConfig, autoInstall = false)
                     .putExtra(PluginCatalogActivity.EXTRA_RETURN_TO_APPROVAL, true)
