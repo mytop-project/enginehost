@@ -123,11 +123,14 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
         status.setText(R.string.voices_unpacking)
         val sheet = Sheet(activity).title(R.string.voices_supply).message(R.string.voices_install_continues).content(status).show()
         changeModel(work = {
-            val name = runCatching {
+            val filename = runCatching {
                 activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0) else null
                 }
-            }.getOrNull()?.substringBefore('.')?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.voices_own)
+            }.getOrNull().orEmpty().trim()
+            val suffix = listOf(".tar.bz2", ".tar.gz", ".tar.xz", ".tbz2", ".tgz", ".txz", ".tar", ".zip")
+                .firstOrNull { filename.endsWith(it, ignoreCase = true) }.orEmpty()
+            val name = filename.dropLast(suffix.length).trim().ifBlank { activity.getString(R.string.voices_own) }
             VoiceModels.supply(activity.applicationContext, uri, name).also { text.voiceModel = it.id }
         }) { result -> finish(sheet, result, ::supply) }
     }
