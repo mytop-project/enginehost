@@ -72,6 +72,7 @@ class LibraryBrowser(
     private var reloadScheduled = false
     private var applyingText = false
     private val reloadNow = Runnable { reload() }
+    private val reloadAfterScanProgress = Runnable { reload() }
 
     /** The row the list was scrolled to before the screen was recreated, applied once the first list is drawn. */
     private var pendingFirst: Int? = null
@@ -170,6 +171,8 @@ class LibraryBrowser(
     fun shownRows(): List<GameRow> = adapter.rows
 
     fun reload() {
+        main.removeCallbacks(reloadAfterScanProgress)
+        reloadScheduled = false
         retryLoad.isEnabled = false
         clearSearchAndFilters.visibility = View.GONE
         val gen = generation.incrementAndGet()
@@ -233,10 +236,7 @@ class LibraryBrowser(
             reload()
         } else if (!reloadScheduled) {
             reloadScheduled = true
-            main.postDelayed({
-                reloadScheduled = false
-                reload()
-            }, wait)
+            main.postDelayed(reloadAfterScanProgress, wait)
         }
     }
 
