@@ -1031,4 +1031,4 @@ A Droidtop library listing with malformed paths can add valid games. Enginehost 
 
 Enginehost Home refreshes its visible library when a Droidtop import adds or removes games, including after a background reconnect. If an open game is no longer in the library, Home closes its details pane. Home also classifies newly imported folders in the background so engine details can appear without reopening the screen.
 
-Unavailable folders remain pending for engine classification. They do not use up the per-pass budget for games whose folders can be read.
+Unavailable or unreadable folders remain pending for engine classification unless they have a usable game configuration. An analysis error also leaves the folder pending. They do not use up the per-pass budget for games whose folders can be read.

@@ -86,9 +86,13 @@ object LibraryClassifier {
                 val folder = File(path)
                 // Keep unavailable folders pending and let later paths take their place in this pass.
                 if (!folder.isDirectory) continue
-                val finding = fromConfig(context, folder) ?: runCatching {
-                    analyzer.analyze(folder, DirEntries.list(folder).orEmpty(), 0L, screened = false)
-                }.getOrNull()
+                var finding = fromConfig(context, folder)
+                if (finding == null) {
+                    val entries = DirEntries.list(folder) ?: continue
+                    val analysis = runCatching { analyzer.analyze(folder, entries, 0L, screened = false) }
+                    if (analysis.isFailure) continue
+                    finding = analysis.getOrNull()
+                }
                 library.classify(path, finding)
                 classified++
             }
