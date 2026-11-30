@@ -269,7 +269,11 @@ class LibraryBrowser(
     private fun render(loaded: Loaded, query: LibraryFilter) {
         retryLoad.visibility = View.GONE
         summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
-        val keep = pendingSelection ?: selectedRow()?.path
+        val selected = selectedRow()
+        val keep = pendingSelection ?: selected?.path
+        val previousPosition = grid.selectedItemPosition.takeIf {
+            renderedFilter == query && grid.hasFocus() && selected != null && it >= 0
+        }
         val firstVisiblePath = if (renderedFilter == query) adapter.rowAt(grid.firstVisiblePosition)?.path else null
         renderedFilter = query
         pendingSelection = null
@@ -300,6 +304,8 @@ class LibraryBrowser(
             grid.setSelection(index)
         } else if (restored != null && loaded.rows.isNotEmpty()) {
             grid.setSelection(restored.coerceAtMost(loaded.rows.size - 1))
+        } else if (previousPosition != null && loaded.rows.isNotEmpty()) {
+            grid.setSelection(previousPosition.coerceAtMost(loaded.rows.lastIndex))
         } else if (firstVisibleIndex >= 0) {
             grid.setSelection(firstVisibleIndex)
         }
