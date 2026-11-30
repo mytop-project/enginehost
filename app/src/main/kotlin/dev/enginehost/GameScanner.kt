@@ -244,7 +244,8 @@ class GameScanner(
                     return
                 }
                 if (known.negatives[path] != signature) {
-                    val finding = runCatching { analyzer.analyze(dir, entries, signature) }.getOrNull()
+                    // Let the worker count a failed analysis as unreadable instead of caching a negative result.
+                    val finding = analyzer.analyze(dir, entries, signature)
                     if (finding != null) {
                         foundCount.incrementAndGet()
                         noteGameFolder(dir)
