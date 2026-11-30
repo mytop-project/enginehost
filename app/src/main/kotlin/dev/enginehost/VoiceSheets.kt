@@ -55,13 +55,16 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
 
     /** Which voices read: the device's own, or an installed model; and getting or removing models. */
     fun choose() = Async.load(activity, { VoiceModels.installed(activity) }) { installed ->
-        Sheet(activity).title(R.string.voices_row).message(R.string.voices_message).apply {
-            choice(activity.getString(R.string.voices_device), detail = activity.getString(R.string.voices_device_detail), current = text.voiceModel.isEmpty()) {
+        val selectedModel = text.voiceModel
+        val modelUnavailable = selectedModel.isNotEmpty() && installed.none { it.id == selectedModel }
+        val message = if (modelUnavailable) R.string.voices_model_unavailable else R.string.voices_message
+        Sheet(activity).title(R.string.voices_row).message(message).apply {
+            choice(activity.getString(R.string.voices_device), detail = activity.getString(R.string.voices_device_detail), current = selectedModel.isEmpty() || modelUnavailable) {
                 text.voiceModel = ""
                 changed()
             }
             installed.forEach { model ->
-                choice(model.label, detail = describe(model), current = model.id == text.voiceModel) {
+                choice(model.label, detail = describe(model), current = model.id == selectedModel) {
                     text.voiceModel = model.id
                     changed()
                 }
