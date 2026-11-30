@@ -65,20 +65,23 @@ object VoiceModels {
     private fun read(folder: File): Installed? = runCatching {
         val descriptor = JSONObject(File(folder, DESCRIPTOR).readText())
         val model = File(folder, descriptor.getString("model"))
-        val installRoot = folder.canonicalFile.toPath()
-        if (!model.isFile || model.length() == 0L || !model.canonicalFile.toPath().startsWith(installRoot)) return@runCatching null
         val modelFolder = model.parentFile ?: return@runCatching null
-        val layout = VoiceModelLayout.of(list(modelFolder), OnnxMetadata.read(model), model.name) ?: return@runCatching null
-        if (listOfNotNull(layout.tokens, layout.voices).any { name ->
-                val required = File(modelFolder, name)
-                !required.isFile || !required.canRead() || required.length() == 0L ||
-                    !required.canonicalFile.toPath().startsWith(installRoot)
-            }
-        ) return@runCatching null
+        val layout = readLayout(folder, modelFolder, model.name) ?: return@runCatching null
         Installed(
             folder.name, descriptor.getString("label"), modelFolder, layout, descriptor.optBoolean("supplied"),
         )
     }.getOrNull()
+
+    private fun readLayout(root: File, folder: File, name: String, files: Collection<String>? = null): VoiceModelLayout? {
+        val installRoot = root.canonicalFile.toPath()
+        fun valid(file: File): Boolean =
+            file.isFile && file.canRead() && file.length() > 0L && file.canonicalFile.toPath().startsWith(installRoot)
+
+        val model = File(folder, name)
+        if (!valid(model)) return null
+        val layout = VoiceModelLayout.of(files ?: list(folder), OnnxMetadata.read(model), name) ?: return null
+        return layout.takeIf { valid(File(folder, it.tokens)) && (it.voices == null || valid(File(folder, it.voices))) }
+    }
 
     /** Removes an installed model, and with it every character's choice among its voices. */
     fun remove(context: Context, id: String) {
@@ -146,13 +149,12 @@ object VoiceModels {
                     return@firstNotNullOfOrNull null
                 }
                 val files = list(folder)
-                VoiceModelLayout.modelCandidates(files).firstNotNullOfOrNull candidate@{ name ->
-                    val metadata = try {
-                        OnnxMetadata.read(File(folder, name))
+                VoiceModelLayout.modelCandidates(files).firstNotNullOfOrNull { name ->
+                    try {
+                        readLayout(staging, folder, name, files)?.let { folder to it }
                     } catch (_: IOException) {
-                        return@candidate null
+                        null
                     }
-                    VoiceModelLayout.of(files, metadata, name)?.let { folder to it }
                 }
             } ?: throw IOException("The archive contains no supported Kokoro or VITS voice model with tokens.txt.")
             val relative = File(modelFolder, layout.model).relativeTo(staging).path
