@@ -75,9 +75,15 @@ class PluginTrustActivity : EnginehostActivity() {
      * tell why their game had not started (BlueStacks rig, 2026-11-27, mytop-project/tracker#967).
      */
     private fun sayWhyALaunchStopped() {
-        if (!intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) return
+        val request = intent
+        val intro = findViewById<TextView>(R.id.trustIntro)
+        val defaultIntro = getString(R.string.trust_intro)
+        intro.text = defaultIntro
+        if (!request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) return
         Async.load(this, work = { PendingPluginLaunchStore(this).peek()?.gamePath?.let { java.io.File(it).name } }) { game ->
-            if (game != null) findViewById<TextView>(R.id.trustIntro).text = getString(R.string.trust_for_game, game)
+            if (game != null && intent === request && intro.text.toString() == defaultIntro) {
+                intro.text = getString(R.string.trust_for_game, game)
+            }
         }
     }
 
@@ -85,6 +91,8 @@ class PluginTrustActivity : EnginehostActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        updatesFocused = false
+        sayWhyALaunchStopped()
     }
 
     override fun onResume() {
