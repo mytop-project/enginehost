@@ -54,7 +54,13 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     }
 
     /** Which voices read: the device's own, or an installed model; and getting or removing models. */
-    fun choose() = Async.load(activity, { VoiceModels.installed(activity) }) { inventory ->
+    fun choose(): Unit = Async.load(activity, { VoiceModels.installed(activity) }, failed = { error ->
+        Sheet(activity).warning().title(R.string.voices_row)
+            .message(ErrorText.of(activity, error, R.string.voices_list_failed))
+            .choice(R.string.close) {}
+            .choice(R.string.plugin_updates_load_retry) { choose() }
+            .show()
+    }) { inventory ->
         val installed = inventory.mapNotNull { it.model }
         val selectedModel = text.voiceModel
         val modelUnavailable = selectedModel.isNotEmpty() && installed.none { it.id == selectedModel }

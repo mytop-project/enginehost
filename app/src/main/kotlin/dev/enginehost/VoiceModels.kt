@@ -63,8 +63,11 @@ object VoiceModels {
     private fun root(context: Context) = File(context.filesDir, "voices")
 
     /** Installed directories, including unavailable models that the user can still remove. */
-    fun installed(context: Context): List<InventoryEntry> =
-        root(context).listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }
+    fun installed(context: Context): List<InventoryEntry> {
+        val directory = root(context)
+        if (Files.notExists(directory.toPath())) return emptyList()
+        val entries = directory.listFiles() ?: throw IOException("Cannot list the voice model folder")
+        return entries.filter { it.isDirectory && !it.name.startsWith(".") }
             .map { folder ->
                 val model = read(folder)
                 val label = model?.label
@@ -75,6 +78,7 @@ object VoiceModels {
                 InventoryEntry(folder.name, label, model)
             }
             .sortedBy { it.label.lowercase() }
+    }
 
     fun find(context: Context, id: String): Installed? =
         File(root(context), id).takeIf { it.isDirectory && id.isNotBlank() && '/' !in id && !id.startsWith(".") }?.let(::read)
