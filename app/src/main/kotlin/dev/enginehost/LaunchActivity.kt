@@ -201,6 +201,9 @@ class LaunchActivity : EnginehostActivity() {
     private fun planAndStart(waitedForRuntime: Boolean) {
         if (planning) return
         planning = true
+        // A retry can fail during planning, before it ever enters a new runtime.
+        runtimeCovered = false
+        lastCrash = null
         showStarting()
         val inlineJson = intent.getStringExtra(EXTRA_CONFIG)
         val autoInstall = intent.getBooleanExtra(EXTRA_AUTOINSTALL, false)
@@ -384,8 +387,6 @@ class LaunchActivity : EnginehostActivity() {
             showFailure(getString(R.string.launch_runtime_still_stopping), retry = true)
             return
         }
-        runtimeCovered = false
-        lastCrash = null
         savesIn = plan.savesIn?.absolutePath
         saveRootRefused = plan.saveRootRefused
         // Consume restart arguments only when Android accepts the start.
@@ -485,13 +486,17 @@ class LaunchActivity : EnginehostActivity() {
     }
 
     private fun showStarting() {
+        val retry = findViewById<View>(R.id.retryButton)
+        val report = findViewById<View>(R.id.reportButton)
+        val cancel = findViewById<Button>(R.id.cancelButton)
+        if (retry.hasFocus() || report.hasFocus()) cancel.requestFocus()
         findViewById<TextView>(R.id.launchStatus).apply {
             setText(R.string.launch_starting)
             setTextColor(getColor(R.color.eh_text_secondary))
         }
-        findViewById<View>(R.id.retryButton).visibility = View.GONE
-        findViewById<View>(R.id.reportButton).visibility = View.GONE
-        findViewById<Button>(R.id.cancelButton).setText(R.string.cancel)
+        retry.visibility = View.GONE
+        report.visibility = View.GONE
+        cancel.setText(R.string.cancel)
     }
 
     /** What fixes the failure showing, in place of Try again ([GameRunner.Plan.Failure.fix]). */
