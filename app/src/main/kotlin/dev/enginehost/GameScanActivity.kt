@@ -73,12 +73,18 @@ class GameScanActivity : EnginehostActivity() {
             rowMark = { row ->
                 when {
                     row.kind == FindingKind.ARCHIVE -> 0
-                    row.added -> R.string.scan_added
+                    row.added || row.path in recentlyAddedPaths -> R.string.scan_added
                     else -> R.string.scan_add
                 }
             },
             onLoaded = {
-                recentlyAddedPaths = emptySet()
+                if (recentlyAddedPaths.isNotEmpty()) {
+                    recentlyAddedPaths = recentlyAddedPaths - browser.shownRows()
+                        .asSequence()
+                        .filter { it.added && it.path in recentlyAddedPaths }
+                        .map { it.path }
+                        .toSet()
+                }
                 updateAddAll()
                 selectPrimaryAction()
                 refreshHints()
@@ -234,7 +240,7 @@ class GameScanActivity : EnginehostActivity() {
             }
         }
         val addable = addableRows()
-        if (addable.isNotEmpty()) {
+        if (!addingGames && addable.isNotEmpty()) {
             sheet.choice(getString(R.string.scan_add_shown, addable.size)) { addShown() }
         }
         sheet.show()
