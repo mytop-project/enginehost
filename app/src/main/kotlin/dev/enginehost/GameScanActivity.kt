@@ -158,6 +158,7 @@ class GameScanActivity : EnginehostActivity() {
         rootLabel.text = path
         rootLabel.visibility = View.VISIBLE
         browser.showRoot(path)
+        updateAddAll()
     }
 
     private fun startScan(folder: File, full: Boolean) {

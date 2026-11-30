@@ -151,6 +151,14 @@ class LibraryBrowser(
 
     /** The scanned folder this list shows, for the scan screen. */
     fun showRoot(root: String?) {
+        if (filter.root != null && filter.root != root) {
+            filter = filter.copy(folder = null)
+            total = -1
+            adapter.submit(emptyList(), emptyList())
+            empty.visibility = View.GONE
+            summary.visibility = View.GONE
+            retryLoad.visibility = View.GONE
+        }
         filter = filter.copy(root = root)
         reload()
     }
