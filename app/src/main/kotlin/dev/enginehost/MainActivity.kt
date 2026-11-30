@@ -111,11 +111,13 @@ class MainActivity : EnginehostActivity() {
 
     private fun showInPane(game: File, focus: Boolean) {
         val shown = page ?: return
-        paneGeneration++
+        val generation = ++paneGeneration
         shown.show(game)
         pageView?.visibility = View.VISIBLE
         findViewById<View>(R.id.gamePaneEmpty).visibility = View.GONE
-        if (focus) shown.playButton.post { shown.playButton.requestFocus() }
+        if (focus) shown.playButton.post {
+            if (generation == paneGeneration && pageView?.isShown == true) shown.focusTarget().requestFocus()
+        }
     }
 
     private fun closePane() {

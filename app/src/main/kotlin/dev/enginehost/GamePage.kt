@@ -95,6 +95,9 @@ class GamePage(
     /** The game this page shows, or null before one was chosen. */
     val game: File? get() = folder
 
+    /** Play may be disabled while the game loads or when the folder is unavailable. */
+    fun focusTarget(): View = if (playButton.isEnabled) playButton else root.findViewById(R.id.setupButton)
+
     /**
      * The folder is named the way the person knows it; the full location (a raw
      * mount path on some devices) is one press away, not the first thing read
