@@ -74,7 +74,7 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
             when (decision) {
                 CallerDecision.ALLOW -> R.string.launch_access_allowed
                 CallerDecision.BLOCK -> R.string.launch_access_blocked
-                null -> R.string.launch_access_ask
+                null -> R.string.launch_access_default
             },
         )
         row.setOnClickListener { offerChange(key, decision, showPackage) }
@@ -101,11 +101,13 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
                 store.setDecision(key, CallerDecision.BLOCK)
                 render(key)
             }
-            .choice(R.string.launch_access_remove) {
+        if (current != null) {
+            sheet.choice(R.string.launch_access_remove) {
                 store.setDecision(key, null)
                 render(key)
             }
-            .show()
+        }
+        sheet.show()
     }
 
     /**

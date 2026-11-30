@@ -934,10 +934,10 @@
     <string name="caller_role_blocked">Blocked by default</string>
     <string name="launch_access_allow">Allow</string>
     <string name="launch_access_block">Block</string>
-    <string name="launch_access_remove">Remove (ask each time)</string>
+    <string name="launch_access_remove">Restore default access</string>
     <string name="launch_access_allowed">Allowed</string>
     <string name="launch_access_blocked">Blocked</string>
-    <string name="launch_access_ask">Asked each time</string>
+    <string name="launch_access_default">Default access</string>
     <string name="caller_access_unknown_label">An unrecognized caller (e.g. adb)</string>
     <string name="caller_shell_label">adb or a script</string>
     <string name="caller_access_ask_title">Launch this game?</string>
