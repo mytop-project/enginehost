@@ -601,7 +601,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             PluginInstaller.install(
                 this,
                 nextToInstall,
-                startError = installStartCheck(),
+                startError = installStartCheck(setOf(nextToInstall.origin)),
                 onStarted = {
                     installing += nextToInstall.bundleId
                     statusText.setText(R.string.installing)
@@ -800,7 +800,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                     PluginInstaller.install(
                         this@PluginCatalogActivity,
                         build,
-                        startError = installStartCheck(),
+                        startError = installStartCheck(setOf(build.origin)),
                         onStarted = {
                             installing += build.bundleId
                             installButton.setText(R.string.installing)
@@ -910,7 +910,7 @@ class PluginCatalogActivity : EnginehostActivity() {
             PluginInstaller.install(
                 this@PluginCatalogActivity,
                 plugin,
-                startError = installStartCheck(),
+                startError = installStartCheck(setOf(plugin.origin)),
                 onError = { message ->
                     Async.onMain(this@PluginCatalogActivity) {
                         installing.remove(plugin.bundleId)
@@ -998,7 +998,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         button.isEnabled = !refreshing
         button.setOnClickListener {
             if (refreshing) return@setOnClickListener
-            val startError = installStartCheck()
+            val startError = installStartCheck(missing.mapTo(mutableSetOf()) { it.origin })
             UnsandboxedWarning.beforeInstall(this, missing, proceed = {
                 val error = startError()
                 if (error != null) toast(error) else installAll(missing)
@@ -1042,12 +1042,12 @@ class PluginCatalogActivity : EnginehostActivity() {
         }
     }
 
-    private fun installStartCheck(): () -> String? {
+    private fun installStartCheck(selectedOrigins: Set<String>): () -> String? {
         val generation = refreshGeneration
         val stream = updateCheck.stream
         return {
             if (refreshing || bulkInstallProgress != null || generation != refreshGeneration ||
-                stream != updateCheck.stream
+                stream != updateCheck.stream || !origins.all().containsAll(selectedOrigins)
             ) {
                 getString(R.string.catalog_install_selection_changed)
             } else null
