@@ -496,6 +496,10 @@ class PluginCatalogActivity : EnginehostActivity() {
                 else -> unmetComponentNote(config, allAvailable) ?: getString(R.string.filtered_no_match)
             }
         }
+        if (requestedConfig == null && intent.hasExtra(EXTRA_GAME_PATH)) {
+            releaseFilterNote.visibility = View.VISIBLE
+            releaseFilterNote.setText(R.string.catalog_game_requirements_unavailable)
+        }
         // Streams less steady than the chosen one that already have
         // something -- the reason a fresh install on Stable (nothing is
         // published there before 1.0) must not just read as an empty,
