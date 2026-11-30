@@ -568,8 +568,12 @@ class PluginCatalogActivity : EnginehostActivity() {
         // The first match not installed yet: the engine, or, when the engine
         // is already here, the component the game still needs.
         val nextToInstall = matches.firstOrNull { !isInstalled(it.bundleId) }
+        val autoInstall = intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) &&
+            PendingPluginLaunchStore(this).peek()?.let {
+                it.requestId == intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+            } == true
         if (
-            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && !autoAttempted && !refreshing &&
+            autoInstall && !autoAttempted && !refreshing &&
             !catalogRefreshFailed && nextToInstall != null && lastOutcomes[nextToInstall.origin] !is OriginOutcome.Failed
         ) {
             autoAttempted = true
@@ -577,7 +581,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                 Async.onMain(this) { statusText.text = status.text }
             }
         } else if (
-            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && requestedConfig != null &&
+            autoInstall && requestedConfig != null &&
             allAvailable.isEmpty() && !refreshing && !automaticRefreshAttempted
         ) {
             automaticRefreshAttempted = true
