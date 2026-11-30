@@ -92,6 +92,7 @@ object VoiceModels {
     }
 
     /** Removes an installed model, and with it every character's choice among its voices. */
+    @Synchronized
     fun remove(context: Context, id: String) {
         if (id.isBlank() || id.startsWith(".") || '/' in id || '\\' in id) return
         val folder = File(root(context), id)
