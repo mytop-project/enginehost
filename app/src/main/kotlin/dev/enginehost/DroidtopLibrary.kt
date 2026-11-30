@@ -23,6 +23,7 @@ object DroidtopLibrary {
     private const val RESUME_INTERVAL_MS = 10 * 60_000L
 
     /** [sync], unless one ran within [RESUME_INTERVAL_MS]. Blocks: off the main thread. */
+    @Synchronized
     fun syncIfDue(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (System.currentTimeMillis() - prefs.getLong(LAST_SYNC, 0) < RESUME_INTERVAL_MS) return false
@@ -36,6 +37,7 @@ object DroidtopLibrary {
      * person's own choices for it with it. A game the person added themselves is
      * never dropped. True when Home changed. Blocks: off the main thread.
      */
+    @Synchronized
     fun sync(context: Context): Boolean {
         if (!DroidtopSaves.installed(context) || !DroidtopSaves.ensureConnected(context)) return false
         val reply = DroidtopLink.call("library.read", "list_engine_games", JSONObject()) ?: return false
