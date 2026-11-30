@@ -40,7 +40,10 @@ class MainActivity : EnginehostActivity() {
     private var observingDroidtopLibrary = false
     private val droidtopLibraryChanged: () -> Unit = {
         Async.onMain(this) {
-            if (observingDroidtopLibrary) browser.reload()
+            if (observingDroidtopLibrary) {
+                browser.reload()
+                refreshGamePane()
+            }
         }
     }
 
@@ -168,8 +171,7 @@ class MainActivity : EnginehostActivity() {
         super.onStop()
     }
 
-    override fun onResume() {
-        super.onResume()
+    private fun refreshGamePane() {
         page?.game?.let { game ->
             val generation = ++paneGeneration
             Async.load(this, work = { library.isAdded(game) }, failed = {
@@ -182,6 +184,11 @@ class MainActivity : EnginehostActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshGamePane()
         if (::browser.isInitialized) {
             browser.forgetSupport()
             browser.reload()
