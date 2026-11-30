@@ -285,7 +285,11 @@ class PluginTrustActivity : EnginehostActivity() {
     }
 
     private fun confirmUpdate(updates: List<AvailablePlugin>, proceed: () -> Unit) {
-        if (updating || confirmingUpdate) return
+        if (confirmingUpdate) return
+        if (updating) {
+            Toast.makeText(this, R.string.plugin_change_in_progress, Toast.LENGTH_SHORT).show()
+            return
+        }
         confirmingUpdate = true
         UnsandboxedWarning.beforeInstall(this, updates, proceed = {
             confirmingUpdate = false
@@ -465,9 +469,15 @@ class PluginTrustActivity : EnginehostActivity() {
     }
 
     private fun remove(plugin: InstalledPlugin, button: View) {
+        if (updating || confirmingUpdate) {
+            Toast.makeText(this, R.string.plugin_change_in_progress, Toast.LENGTH_SHORT).show()
+            return
+        }
         // Removing deletes the bundle's whole tree: off the main thread.
+        updating = true
         button.isEnabled = false
         Async.load(this, work = { runCatching { PluginRegistry.uninstall(this, plugin) } }) { removed ->
+            updating = false
             if (removed.getOrDefault(false).not()) {
                 val message = removed.exceptionOrNull()?.let {
                     ErrorText.of(this, it, R.string.plugin_remove_failed)
