@@ -171,14 +171,14 @@ class Sheet(private val activity: Activity) {
      * would edit a text field or press a row.
      */
     private fun onKey(dialog: Dialog, keyCode: Int, event: KeyEvent): Boolean {
-        val up = event.action == KeyEvent.ACTION_UP
+        val released = event.action == KeyEvent.ACTION_UP && !event.isCanceled
         return when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
-                if (up) dialog.cancel()
+                if (released) dialog.cancel()
                 true
             }
             KeyEvent.KEYCODE_BUTTON_A -> {
-                if (up) pressA(dialog)
+                if (released) pressA(dialog)
                 true
             }
             KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> true
