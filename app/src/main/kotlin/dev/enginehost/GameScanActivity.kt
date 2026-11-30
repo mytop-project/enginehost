@@ -316,9 +316,7 @@ class GameScanActivity : EnginehostActivity() {
     private fun addShown(shownPaths: Set<String>? = null) {
         val paths = addableRows().map { it.path }.filter { shownPaths == null || it in shownPaths }
         if (paths.isEmpty()) return
-        addGames(paths) { added ->
-            Toast.makeText(this, resources.getQuantityString(R.plurals.scan_added_count, added, added), Toast.LENGTH_SHORT).show()
-        }
+        addGames(paths, showConfirmation = true)
     }
 
     /** A row adds its game; one already added opens its own screen. An archive has nothing to add yet. */
@@ -330,7 +328,7 @@ class GameScanActivity : EnginehostActivity() {
         }
     }
 
-    private fun addGames(paths: List<String>, onAdded: (Int) -> Unit = {}) {
+    private fun addGames(paths: List<String>, showConfirmation: Boolean = false) {
         if (addingGames) return
         addingGames = true
         updateAddAll()
@@ -344,10 +342,15 @@ class GameScanActivity : EnginehostActivity() {
             addingGames = false
             recentlyAddedPaths = recentlyAddedPaths + added
             updateAddAll()
-            if (added.isNotEmpty()) onAdded(added.size)
             val skipped = paths.size - added.size
-            if (skipped > 0) {
-                Toast.makeText(this, resources.getQuantityString(R.plurals.scan_add_unavailable, skipped, skipped), Toast.LENGTH_LONG).show()
+            val message = when {
+                skipped > 0 && added.isNotEmpty() -> getString(R.string.scan_add_partial, added.size, skipped)
+                skipped > 0 -> resources.getQuantityString(R.plurals.scan_add_unavailable, skipped, skipped)
+                showConfirmation -> resources.getQuantityString(R.plurals.scan_added_count, added.size, added.size)
+                else -> null
+            }
+            if (message != null) {
+                Toast.makeText(this, message, if (skipped > 0) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
             }
             browser.reload()
         }

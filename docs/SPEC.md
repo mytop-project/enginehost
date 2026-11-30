@@ -1033,4 +1033,4 @@ Enginehost Home refreshes its visible library when a Droidtop import adds or rem
 
 Unavailable or unreadable folders remain pending for engine classification unless they have a usable game configuration. An analysis error also leaves the folder pending. They do not use up the per-pass budget for games whose folders can be read. When a batch fills that budget, Home continues from the last path so larger imports receive engine details without a new visit. A classification result only updates a row that is still pending, preserving removals and completed scans made while detection was running.
 
-The scan screen offers Add shown only when the visible results match the current filter and folder. It can keep previous results visible while a new query loads or after it fails.
+The scan screen offers Add shown only when the visible results match the current filter and folder. It can keep previous results visible while a new query loads or after it fails. A partial bulk add reports the added and unavailable counts together.
