@@ -241,7 +241,11 @@ class GameScanActivity : EnginehostActivity() {
         }
         val addable = addableRows()
         if (!addingGames && addable.isNotEmpty()) {
-            sheet.choice(getString(R.string.scan_add_shown, addable.size)) { addShown() }
+            val shownPaths = addable.map { it.path }.toSet()
+            val shownRoot = root
+            sheet.choice(getString(R.string.scan_add_shown, shownPaths.size)) {
+                if (root == shownRoot) addShown(shownPaths)
+            }
         }
         sheet.show()
     }
@@ -306,8 +310,8 @@ class GameScanActivity : EnginehostActivity() {
         else getString(R.string.scan_add_shown, addable.size)
     }
 
-    private fun addShown() {
-        val paths = addableRows().map { it.path }
+    private fun addShown(shownPaths: Set<String>? = null) {
+        val paths = addableRows().map { it.path }.filter { shownPaths == null || it in shownPaths }
         if (paths.isEmpty()) return
         addGames(paths) {
             Toast.makeText(this, resources.getQuantityString(R.plurals.scan_added_count, paths.size, paths.size), Toast.LENGTH_SHORT).show()
