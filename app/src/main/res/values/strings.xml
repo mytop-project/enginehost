@@ -248,7 +248,8 @@
     <string name="installed_lines_show">Other builds of your cores (%1$d)</string>
     <string name="installed_lines_hide">Hide your cores</string>
     <string name="refreshed_ok">Every installed core is up to date.</string>
-    <string name="refreshed_partial">Refreshed; %1$s unavailable — %2$s</string>
+    <string name="refreshed_partial">Some sources could not refresh.\n%1$s</string>
+    <string name="catalog_origin_failure">%1$s: %2$s</string>
     <string name="catalog_rate_limited_until">GitHub rate limit, try again after %1$s.</string>
     <string name="catalog_rate_limited">GitHub rate limit reached. Try again later.</string>
     <string name="catalog_http_error">GitHub returned HTTP %1$d.</string>

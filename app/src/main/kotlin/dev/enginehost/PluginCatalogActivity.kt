@@ -1008,10 +1008,12 @@ class PluginCatalogActivity : EnginehostActivity() {
         }
         val reasons = failed.values.map { failureText((it as OriginOutcome.Failed).reason) }.distinct()
         if (failed.size == outcomes.size && reasons.size == 1) return reasons.first()
+        val details = failed.entries.joinToString("\n") { (origin, outcome) ->
+            getString(R.string.catalog_origin_failure, origin, failureText((outcome as OriginOutcome.Failed).reason))
+        }
         return getString(
-            R.string.refreshed_partial,
-            failed.keys.joinToString { it.substringAfterLast('/') },
-            reasons.joinToString(" "),
+            if (failed.size == outcomes.size) R.string.releases_unavailable else R.string.refreshed_partial,
+            details,
         )
     }
 
