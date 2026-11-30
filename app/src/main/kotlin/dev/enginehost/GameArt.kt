@@ -88,10 +88,15 @@ object GameArt {
             decodeScaled(bytes, CHOSEN_PX)
         } ?: throw IllegalArgumentException("That file is not a picture")
         val target = chosenFile(context, gameFolder)
-        target.parentFile?.mkdirs()
-        val partial = File(target.path + ".partial")
-        partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (!partial.renameTo(target)) throw IllegalStateException("Could not keep the picture")
+        val directory = requireNotNull(target.parentFile)
+        directory.mkdirs()
+        val partial = File.createTempFile("art-", ".partial", directory)
+        try {
+            val written = partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!written || !partial.renameTo(target)) throw java.io.IOException("Could not keep the picture")
+        } finally {
+            partial.delete()
+        }
         forget(gameFolder)
     }
 
