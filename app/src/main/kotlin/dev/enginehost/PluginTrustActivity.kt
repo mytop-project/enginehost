@@ -399,13 +399,23 @@ class PluginTrustActivity : EnginehostActivity() {
         trust.approve(plugin)
         // The launch that stopped here resumes only if the game now
         // resolves to this core; finding out reads bundles.
-        Async.load(this, work = { runCatching { GameRunner.pendingLaunchFor(this@PluginTrustActivity, plugin) }.getOrNull() }) { pending ->
+        Async.load(this, work = { GameRunner.pendingLaunchFor(this, plugin) }, failed = {
+            showApprovalWithoutLaunch()
+            render()
+        }) { pending ->
             if (pending != null) {
                 GameRunner.resume(this@PluginTrustActivity, pending)
                 finish()
             } else {
+                showApprovalWithoutLaunch()
                 render()
             }
+        }
+    }
+
+    private fun showApprovalWithoutLaunch() {
+        if (intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
+            findViewById<TextView>(R.id.trustIntro).setText(R.string.trust_approved_launch_again)
         }
     }
 
