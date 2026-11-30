@@ -28,6 +28,7 @@ class MainActivity : EnginehostActivity() {
     /** The first game in the library; the first step while there is none. */
     override fun primaryAction(): View? =
         findViewById<View>(R.id.gameGrid)?.takeIf { ::browser.isInitialized && browser.shownRows().isNotEmpty() }
+            ?: findViewById<View>(R.id.retryLibraryLoad)?.takeIf { it.isShown && it.isEnabled }
             ?: findViewById<View>(R.id.emptyAddFolderButton)?.takeIf { it.isShown }
             ?: findViewById(R.id.addGamesButton)
 

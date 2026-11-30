@@ -175,10 +175,11 @@ class LibraryBrowser(
                 if (gen != generation.get()) return@onMain
                 result.fold(::render) { error ->
                     val hasRows = adapter.rows.isNotEmpty()
-                    val status = if (hasRows) summary else empty
                     val message = if (hasRows) R.string.library_refresh_failed else R.string.library_load_failed
-                    status.text = ErrorText.of(activity, error, message)
-                    status.visibility = View.VISIBLE
+                    empty.visibility = View.GONE
+                    summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                    summary.visibility = View.VISIBLE
+                    summary.text = ErrorText.of(activity, error, message)
                     retryLoad.visibility = View.VISIBLE
                     retryLoad.isEnabled = true
                 }
@@ -246,6 +247,7 @@ class LibraryBrowser(
 
     private fun render(loaded: Loaded) {
         retryLoad.visibility = View.GONE
+        summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         val keep = selectedRow()?.path
         total = loaded.total
         adapter.submit(loaded.rows, loaded.supports)

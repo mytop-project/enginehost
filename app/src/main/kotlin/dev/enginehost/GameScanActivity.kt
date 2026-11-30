@@ -25,6 +25,7 @@ class GameScanActivity : EnginehostActivity() {
     /** The first result once there is one; choosing a folder before that. */
     override fun primaryAction(): View? =
         findViewById<View>(R.id.gameGrid)?.takeIf { ::browser.isInitialized && browser.shownRows().isNotEmpty() }
+            ?: findViewById<View>(R.id.retryLibraryLoad)?.takeIf { it.isShown && it.isEnabled }
             ?: findViewById(R.id.chooseScanFolderButton)
 
     private lateinit var library: GameLibraryStore
