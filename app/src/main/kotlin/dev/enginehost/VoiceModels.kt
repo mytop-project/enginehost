@@ -207,7 +207,12 @@ object VoiceModels {
                     if (!folder.deleteRecursively() || !staging.renameTo(folder)) {
                         throw IOException("Could not move the voices into place")
                     }
-                    read(folder) ?: throw IOException("Couldn't read the installed voices back")
+                    read(folder) ?: run {
+                        if (!folder.deleteRecursively()) {
+                            throw IOException("Could not verify or remove the installed voice model. Remove it in Voices and try again.")
+                        }
+                        throw IOException("Could not verify the installed voice model. Try again.")
+                    }
                 }
             }
         } finally {
