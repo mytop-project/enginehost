@@ -59,6 +59,7 @@ class GameScanActivity : EnginehostActivity() {
         progress = findViewById(R.id.scanProgress)
         cancelButton = findViewById(R.id.cancelScanButton)
         addAllButton = findViewById(R.id.addAllButton)
+        val restoredRoot = savedInstanceState?.getString(STATE_SCAN_ROOT)
         browser = LibraryBrowser(
             activity = this,
             library = library,
@@ -67,7 +68,7 @@ class GameScanActivity : EnginehostActivity() {
             filterButton = findViewById<Button>(R.id.gameFilterButton),
             summary = findViewById<TextView>(R.id.gameSummary),
             empty = findViewById<TextView>(R.id.gameEmpty),
-            initial = LibraryFilter(scope = LibraryScope.UNDER_ROOT, sort = SortOrder.NAME),
+            initial = LibraryFilter(scope = LibraryScope.UNDER_ROOT, sort = SortOrder.NAME, root = restoredRoot),
             emptyText = R.string.scan_empty,
             rowMark = { row ->
                 when {
@@ -91,7 +92,6 @@ class GameScanActivity : EnginehostActivity() {
         addAllButton.setOnClickListener { addShown() }
 
         val requested = intent.getStringExtra(EXTRA_PATH)?.takeIf(String::isNotBlank)?.let { File(it).absoluteFile }
-        val restoredRoot = savedInstanceState?.getString(STATE_SCAN_ROOT)
         val activeRoot = ScanController.state.root
         when {
             requested != null && savedInstanceState == null -> scanRequested(requested)

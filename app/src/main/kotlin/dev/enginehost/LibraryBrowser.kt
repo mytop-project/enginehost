@@ -155,6 +155,8 @@ class LibraryBrowser(
     fun showRoot(root: String?) {
         if (filter.root != null && filter.root != root) {
             filter = filter.copy(folder = null)
+            pendingFirst = null
+            pendingSelection = null
             total = -1
             adapter.submit(emptyList(), emptyList())
             empty.visibility = View.GONE
