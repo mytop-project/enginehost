@@ -22,12 +22,13 @@ import java.io.File
  * as droidtop can open a scan rooted at a folder they already know about.
  */
 class GameScanActivity : EnginehostActivity() {
-    /** The first result once there is one; choosing a folder before that. */
+    /** The first result once there is one; otherwise the available scan control. */
     override fun primaryAction(): View? =
         findViewById<View>(R.id.gameGrid)?.takeIf { ::browser.isInitialized && browser.shownRows().isNotEmpty() }
             ?: findViewById<View>(R.id.retryLibraryLoad)?.takeIf { it.isShown && it.isEnabled }
             ?: findViewById<View>(R.id.clearLibrarySearchAndFilters)?.takeIf { it.isShown }
-            ?: findViewById(R.id.chooseScanFolderButton)
+            ?: findViewById<View>(R.id.cancelScanButton)?.takeIf { it.isShown && it.isEnabled }
+            ?: findViewById<View>(R.id.chooseScanFolderButton)?.takeIf { it.isShown && it.isEnabled }
 
     private lateinit var library: GameLibraryStore
     private lateinit var browser: LibraryBrowser
@@ -298,6 +299,7 @@ class GameScanActivity : EnginehostActivity() {
             lastSettledScan = state
             if (!changedRoot) browser.reload()
         }
+        if (state.phase != lastPhase && !window.decorView.isInTouchMode) selectPrimaryAction()
         lastPhase = state.phase
     }
 
