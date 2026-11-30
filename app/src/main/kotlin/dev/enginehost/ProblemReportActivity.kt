@@ -89,19 +89,28 @@ class ProblemReportActivity : EnginehostActivity() {
                 .onFailure { toast(R.string.report_save_failed) }
         }
 
-        Async.load(this, work = { ProblemReport.gather(this, gameFolder) }) { report -> fill(report) }
+        Async.load(this, work = { ProblemReport.gather(this, gameFolder) }, failed = { error ->
+            android.util.Log.w("Enginehost", "Could not gather report diagnostics", error)
+            fill(null)
+            toast(R.string.report_diagnostics_unavailable)
+        }) { report -> fill(report) }
     }
 
-    private fun fill(report: ProblemReport) {
+    private fun fill(report: ProblemReport?) {
         // A blank game field used to block Send outright. For a report about
         // Enginehost itself (or any crash before the game was identified)
         // there is no game name to give, so the field falls back to the
         // engine family and version -- still something a reader can act on
         // -- and stays optional besides; see send().
-        val engineLabel = "${report.engineLine} ${report.engineVersion}".trim()
-        field(R.id.reportGame).setText(report.gameName.ifBlank { engineLabel.ifBlank { getString(R.string.app_name) } })
-        field(R.id.reportEngine).setText("${report.engineLine} ${report.engineVersion}".trim())
-        field(R.id.reportEnvironment).setText(report.environment())
+        val engineLabel = report?.let { "${it.engineLine} ${it.engineVersion}".trim() }.orEmpty()
+        if (text(R.id.reportGame).isBlank()) {
+            val name = report?.gameName.orEmpty()
+            field(R.id.reportGame).setText(name.ifBlank { engineLabel.ifBlank { getString(R.string.app_name) } })
+        }
+        if (report != null) {
+            if (text(R.id.reportEngine).isBlank()) field(R.id.reportEngine).setText(engineLabel)
+            if (text(R.id.reportEnvironment).isBlank()) field(R.id.reportEnvironment).setText(report.environment())
+        }
         val crash = intent.getStringExtra(EXTRA_CRASH_REASON)?.let { reason ->
             buildString {
                 append("Crash: ").append(reason)
@@ -114,7 +123,8 @@ class ProblemReportActivity : EnginehostActivity() {
         val launchFailure = intent.getStringExtra(EXTRA_LAUNCH_FAILURE)?.takeIf { it.isNotBlank() }?.let {
             getString(R.string.report_launch_failure, ProblemReport.scrub(it, File(intent.getStringExtra(EXTRA_PATH).orEmpty())))
         }
-        val combined = report.logSections(crash ?: launchFailure) { section ->
+        val failure = crash ?: launchFailure
+        val combined = report?.logSections(failure) { section ->
             getString(
                 when (section) {
                     ProblemReport.Section.ENGINE -> R.string.report_engine_heading
@@ -122,8 +132,8 @@ class ProblemReportActivity : EnginehostActivity() {
                     ProblemReport.Section.SYSTEM_LOG -> R.string.report_system_log_heading
                 },
             )
-        }
-        field(R.id.reportLog).setText(combined)
+        } ?: failure.orEmpty()
+        if (text(R.id.reportLog).isBlank()) field(R.id.reportLog).setText(combined)
         log = combined
         findViewById<Button>(R.id.shareReportButton).isEnabled = true
         findViewById<Button>(R.id.copyReportButton).isEnabled = true

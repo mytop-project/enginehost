@@ -886,6 +886,7 @@
     <string name="report_copy_explanation">Report on GitHub needs an account. Copy report works without one: paste it wherever you can reach us.</string>
     <string name="report_copied">Report copied</string>
     <string name="report_copied_paste">Report copied. Paste it into the description.</string>
+    <string name="report_diagnostics_unavailable">Could not collect diagnostics. You can still share your report.</string>
     <string name="report_launch_failure">Launch failure: %1$s</string>
     <string name="report_engine_heading">What the game engine reported</string>
     <string name="report_events_heading">What Enginehost did just before</string>
