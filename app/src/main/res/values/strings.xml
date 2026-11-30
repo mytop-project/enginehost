@@ -33,6 +33,7 @@
     <string name="favourite_write_failed">Couldn\'t change the favourite. Try again.</string>
     <string name="game_details_failed">Couldn\'t read the game details.</string>
     <string name="game_details_retry">Try again</string>
+    <string name="game_sections_retry">Retry loading game sections</string>
     <string name="game_details_loading">Reading game details…</string>
     <string name="library_remove_failed">Couldn\'t remove the game from the library. Try again.</string>
     <string name="install_a_core">Install a core</string>

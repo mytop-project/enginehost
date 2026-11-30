@@ -205,9 +205,21 @@ class GamePage(
     /** The sections read the plugin catalogs and the save folder, so they come a moment after the page, off the main thread. */
     private fun loadSections(game: File, status: GameStatus, current: Int) {
         Async.load(activity, work = {
-            runCatching { GameSectionsLoader.load(activity.applicationContext, game, status) }.getOrNull()
+            GameSectionsLoader.load(activity.applicationContext, game, status)
+        }, failed = {
+            if (folder == game && current == generation) {
+                val container = root.findViewById<android.widget.LinearLayout>(R.id.gameSections)
+                container.removeAllViews()
+                val retry = activity.layoutInflater.inflate(R.layout.item_primary_button, container, false) as Button
+                retry.setText(R.string.game_sections_retry)
+                retry.setOnClickListener {
+                    retry.isEnabled = false
+                    loadSections(game, status, current)
+                }
+                container.addView(retry)
+            }
         }) { sections ->
-            if (sections == null || folder != game || current != generation) return@load
+            if (folder != game || current != generation) return@load
             GameSectionsView(activity, root.findViewById(R.id.gameSections), game) { refresh() }.show(sections)
         }
     }
