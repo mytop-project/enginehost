@@ -91,7 +91,9 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
         val sheet = Sheet(activity).title(model.label).message(R.string.voices_install_continues).content(status).show()
         var shown = 0L
         changeModel(work = {
-            VoiceModels.download(activity.applicationContext, model) { bytes ->
+            VoiceModels.download(activity.applicationContext, model, onUnpacking = {
+                Async.onMain(activity) { status.setText(R.string.voices_unpacking) }
+            }) { bytes ->
                 // A line a megabyte, not one a buffer.
                 if (bytes - shown >= 1_000_000) {
                     shown = bytes

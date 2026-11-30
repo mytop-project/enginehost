@@ -97,7 +97,12 @@ object VoiceModels {
      * Downloads [offered], checks it against its pinned SHA-256, and installs it; [progress] gets the
      * bytes so far. Throws when the download fails or is not the file pinned.
      */
-    fun download(context: Context, offered: Offered, progress: (Long) -> Unit): Installed {
+    fun download(
+        context: Context,
+        offered: Offered,
+        onUnpacking: () -> Unit,
+        progress: (Long) -> Unit,
+    ): Installed {
         find(context, offered.id)?.let { return it }
         val root = root(context)
         if (!root.isDirectory && !root.mkdirs() && !root.isDirectory) {
@@ -136,6 +141,7 @@ object VoiceModels {
                 if (partial.length() < offered.bytes) throw IOException("The voice download ended before all bytes arrived.")
                 throw IOException("The voice download failed its integrity check.")
             }
+            onUnpacking()
             return partial.inputStream().use { install(context, offered.id, context.getString(offered.label), it, supplied = false) }
         } finally {
             partial.delete()
