@@ -396,7 +396,13 @@ class PluginTrustActivity : EnginehostActivity() {
     }
 
     private fun approve(plugin: InstalledPlugin) {
-        trust.approve(plugin)
+        try {
+            trust.approve(plugin)
+        } catch (error: RuntimeException) {
+            val message = ErrorText.of(this, error, R.string.plugin_approval_failed)
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
         // The launch that stopped here resumes only if the game now
         // resolves to this core; finding out reads bundles.
         Async.load(this, work = { GameRunner.pendingLaunchFor(this, plugin) }, failed = {
