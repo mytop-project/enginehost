@@ -70,6 +70,7 @@ class GameScanActivity : EnginehostActivity() {
             empty = findViewById<TextView>(R.id.gameEmpty),
             initial = LibraryFilter(scope = LibraryScope.UNDER_ROOT, sort = SortOrder.NAME, root = restoredRoot),
             emptyText = R.string.scan_empty,
+            onReload = { if (::browser.isInitialized) updateAddAll() },
             rowMark = { row ->
                 when {
                     row.kind == FindingKind.ARCHIVE -> 0
@@ -300,7 +301,7 @@ class GameScanActivity : EnginehostActivity() {
         lastPhase = state.phase
     }
 
-    private fun addableRows(): List<GameRow> = browser.shownRows().filter {
+    private fun addableRows(): List<GameRow> = browser.rowsForCurrentFilter().filter {
         it.kind == FindingKind.FOLDER && !it.added && it.path !in recentlyAddedPaths
     }
 

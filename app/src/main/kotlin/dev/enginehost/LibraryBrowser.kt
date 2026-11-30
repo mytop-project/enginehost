@@ -50,6 +50,7 @@ class LibraryBrowser(
     private val rowMark: (GameRow) -> Int = { 0 },
     /** Called on the main thread after each fresh list is on screen. */
     private val onLoaded: () -> Unit = {},
+    private val onReload: () -> Unit = {},
     private val onOpen: (GameRow) -> Unit,
 ) {
     var filter: LibraryFilter = initial
@@ -172,6 +173,8 @@ class LibraryBrowser(
     /** Every row the current filters show, for acting on all of them. */
     fun shownRows(): List<GameRow> = adapter.rows
 
+    fun rowsForCurrentFilter(): List<GameRow> = if (renderedFilter == filter) shownRows() else emptyList()
+
     fun reload() {
         main.removeCallbacks(reloadAfterScanProgress)
         reloadScheduled = false
@@ -183,6 +186,7 @@ class LibraryBrowser(
         val gen = generation.incrementAndGet()
         val query = filter
         lastReload = System.currentTimeMillis()
+        onReload()
         background {
             if (gen != generation.get()) return@background
             val result = runCatching {
