@@ -47,6 +47,7 @@ class PluginCatalogActivity : EnginehostActivity() {
     private var autoAttempted = false
     /** One automatic refresh per visit for stale catalogs or an empty catalog opened for automatic install. */
     private var automaticRefreshAttempted = false
+    private var catalogRefreshFailed = false
     @Volatile private var requestedConfig: EngineConfig? = null
 
     /** Whether [requestedConfig] was read; it is read once, by the first render's worker. */
@@ -565,7 +566,8 @@ class PluginCatalogActivity : EnginehostActivity() {
         // is already here, the component the game still needs.
         val nextToInstall = matches.firstOrNull { !isInstalled(it.bundleId) }
         if (
-            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && !autoAttempted && nextToInstall != null
+            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && !autoAttempted && !refreshing &&
+            !catalogRefreshFailed && nextToInstall != null && lastOutcomes[nextToInstall.origin] !is OriginOutcome.Failed
         ) {
             autoAttempted = true
             PluginInstaller.install(this, nextToInstall, ::toast) { status ->
@@ -971,9 +973,11 @@ class PluginCatalogActivity : EnginehostActivity() {
             outcomes to runCatching { updateCheck.pending().size }.getOrDefault(0)
         }, failed = { error ->
             refreshing = false
+            catalogRefreshFailed = true
             render(ErrorText.of(this, error, R.string.catalog_refresh_failed))
         }) { (outcomes, pending) ->
             refreshing = false
+            catalogRefreshFailed = false
             lastOutcomes = outcomes
             render(refreshSummary(outcomes, pending))
         }
