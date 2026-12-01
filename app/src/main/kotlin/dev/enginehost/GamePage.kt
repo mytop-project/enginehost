@@ -302,6 +302,7 @@ class GamePage(
                     null -> choice(R.string.favourite_read_retry) { if (folder == game) refresh() }
                 }
             }
+            .choice(R.string.playlist_add_game) { addToPlaylist(game) }
             .choice(R.string.action_choose_picture) { choosePicture(game) }
             .apply {
                 if (chosenPicture) choice(R.string.action_own_picture) { ownPicture(game) }
@@ -309,6 +310,27 @@ class GamePage(
             .choice(R.string.action_report) { activity.startActivity(ProblemReportActivity.intent(activity, game)) }
             .choice(R.string.action_remove, Sheet.Tone.DANGER) { confirmRemove(game, title) }
             .show()
+    }
+
+    private fun addToPlaylist(game: File) {
+        val library = GameLibraryStore(activity.applicationContext)
+        val failed: (Throwable) -> Unit = {
+            Toast.makeText(activity, R.string.playlist_operation_failed, Toast.LENGTH_SHORT).show()
+        }
+        Async.load(activity, work = library::playlists, failed = failed) { playlists ->
+            val sheet = Sheet(activity).title(R.string.playlist_add_game)
+            if (playlists.isEmpty()) {
+                sheet.message(R.string.playlist_create_first).choice(android.R.string.ok) {}
+            }
+            playlists.forEach { playlist ->
+                sheet.choice(playlist.name) {
+                    Async.load(activity, work = { library.addPlaylistGame(playlist.id, game) }, failed = failed) {
+                        Toast.makeText(activity, R.string.playlist_game_added, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            sheet.show()
+        }
     }
 
     /** A picture of the person's own for this game (mytop-project/tracker#240), from the device's picker. */

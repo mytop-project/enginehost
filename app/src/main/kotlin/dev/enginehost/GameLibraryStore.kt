@@ -166,6 +166,7 @@ class GameLibraryStore(context: Context) : ScanStore {
     private val helper = LibraryDb.get(context)
 
     data class Playlist(val id: Long, val name: String)
+    data class PlaylistGame(val path: String, val name: String?)
 
     fun playlists(): List<Playlist> = buildList {
         helper.readableDatabase.rawQuery("SELECT id, name FROM playlists ORDER BY name COLLATE NOCASE, id", null)
@@ -186,6 +187,31 @@ class GameLibraryStore(context: Context) : ScanStore {
 
     fun deletePlaylist(id: Long) {
         helper.writableDatabase.delete("playlists", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun addPlaylistGame(id: Long, game: File) {
+        val db = helper.writableDatabase
+        val path = runCatching { game.canonicalPath }.getOrDefault(game.absolutePath)
+        db.execSQL(
+            "INSERT OR IGNORE INTO playlist_games (playlist_id, path) " +
+                "VALUES (?, COALESCE((SELECT path FROM games WHERE path IN (?, ?) AND added = 1 " +
+                "ORDER BY path = ? DESC LIMIT 1), ?))",
+            arrayOf(id, path, game.absolutePath, path, path),
+        )
+    }
+
+    fun playlistGames(id: Long, offset: Int, limit: Int): List<PlaylistGame> = buildList {
+        helper.readableDatabase.rawQuery(
+            "SELECT pg.path, g.name FROM playlist_games pg LEFT JOIN games g ON g.path = pg.path " +
+                "WHERE pg.playlist_id = ? ORDER BY pg.path LIMIT ? OFFSET ?",
+            arrayOf(id.toString(), limit.toString(), offset.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) add(PlaylistGame(cursor.getString(0), cursor.getString(1)))
+        }
+    }
+
+    fun removePlaylistGame(id: Long, path: String) {
+        helper.writableDatabase.delete("playlist_games", "playlist_id = ? AND path = ?", arrayOf(id.toString(), path))
     }
 
     // ---- Home's library ---------------------------------------------------------

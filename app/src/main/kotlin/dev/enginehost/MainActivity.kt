@@ -501,6 +501,7 @@ class MainActivity : EnginehostActivity() {
                 playlists.forEach { playlist ->
                     choice(playlist.name) {
                         Sheet(this@MainActivity).title(playlist.name)
+                            .choice(R.string.playlist_view_games) { showPlaylistGames(playlist) }
                             .choice(R.string.playlist_rename) { editPlaylistName(playlist) }
                             .choice(R.string.playlist_delete, tone = Sheet.Tone.DANGER) {
                                 Sheet(this@MainActivity).title(R.string.playlist_delete)
@@ -512,6 +513,34 @@ class MainActivity : EnginehostActivity() {
                             }.show()
                     }
                 }
+            }.show()
+        }
+    }
+
+    private fun showPlaylistGames(playlist: GameLibraryStore.Playlist, offset: Int = 0) {
+        val pageSize = 30
+        Async.load(this, work = { library.playlistGames(playlist.id, offset, pageSize + 1) },
+            failed = { playlistError() }) { games ->
+            if (games.isEmpty() && offset > 0) {
+                showPlaylistGames(playlist, offset - pageSize)
+                return@load
+            }
+            Sheet(this).title(playlist.name).apply {
+                if (games.isEmpty()) message(R.string.playlist_empty)
+                if (offset > 0) choice(R.string.playlist_previous_page) { showPlaylistGames(playlist, offset - pageSize) }
+                games.take(pageSize).forEach { entry ->
+                    val game = File(entry.path)
+                    val name = entry.name ?: game.name.ifBlank { entry.path }
+                    choice(name, detail = entry.path) {
+                        Sheet(this@MainActivity).title(name)
+                            .choice(R.string.playlist_open_game) { openGame(game) }
+                            .choice(R.string.playlist_remove_game) {
+                                Async.load(this@MainActivity, work = { library.removePlaylistGame(playlist.id, entry.path) },
+                                    failed = { playlistError() }) { showPlaylistGames(playlist, offset) }
+                            }.show()
+                    }
+                }
+                if (games.size > pageSize) choice(R.string.playlist_next_page) { showPlaylistGames(playlist, offset + pageSize) }
             }.show()
         }
     }

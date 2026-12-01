@@ -33,6 +33,15 @@
     <string name="playlist_name">Playlist name</string>
     <string name="playlist_name_required">Enter a playlist name.</string>
     <string name="playlist_operation_failed">Could not update playlists. Try again.</string>
+    <string name="playlist_add_game">Add to playlist</string>
+    <string name="playlist_create_first">Create a playlist from Home first.</string>
+    <string name="playlist_game_added">Game is in the playlist.</string>
+    <string name="playlist_view_games">View games</string>
+    <string name="playlist_empty">No games yet. Open a game and choose Manage, then Add to playlist.</string>
+    <string name="playlist_open_game">Open game</string>
+    <string name="playlist_remove_game">Remove from playlist</string>
+    <string name="playlist_previous_page">Previous games</string>
+    <string name="playlist_next_page">More games</string>
     <string name="filter_favourites">Favourites</string>
     <string name="filter_favourites_all">All games</string>
     <string name="filter_favourites_only">Only favourites</string>
