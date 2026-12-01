@@ -1000,7 +1000,7 @@
     <string name="caller_access_allow_anyway">Allow this app</string>
     <string name="caller_access_running_refused">A game is already running, and this app is not allowed to bring it forward. Allow it under Settings, App launch access.</string>
     <string name="launch_plan_failed">Couldn\'t prepare this game.</string>
-    <string name="launch_runtime_failed">Couldn\'t start the game\'s engine. Try again.</string>
+    <string name="launch_runtime_failed">Android couldn\'t open the game\'s engine. Try again, or reopen Enginehost if it keeps happening.</string>
     <string name="error_network">Could not reach the server. Check the connection, then try again.</string>
     <string name="core_install_failed">Couldn\'t install the core. Try again.</string>
     <string name="scan_request_title">Look for games here?</string>
@@ -1008,7 +1008,7 @@
     <string name="scan_request_scan">Look for games</string>
     <string name="folder_unusable_choice">Can\'t use that folder here. Choose another one.</string>
     <string name="launch_save_folder_invalid_name">The save folder name in the game\'s configuration is not valid.</string>
-    <string name="launch_exec_file_missing">The game\'s entry file \"%1$s\" does not exist in the game folder.</string>
+    <string name="launch_exec_file_missing">Enginehost couldn\'t find \"%1$s\" in the game folder. Check that you selected the right folder and that the game files are complete.</string>
     <string name="earlier_saves_title">Saves from an earlier Enginehost</string>
     <plurals name="earlier_saves_message">
         <item quantity="one">An earlier Enginehost kept %1$d save file for this game in %2$s. This engine saves in the game\'s own folder, as the original does, so the game will not find it there. Copy it into the game folder? Nothing is deleted, and a file the game folder already has is left as it is.</item>
