@@ -239,6 +239,7 @@ class RuntimeControllerRouter(
         return actions.asSequence()
             .mapNotNull { action ->
                 val binding = bindings.get(action) as? ControllerBinding.Key ?: return@mapNotNull null
+                if (value == 0f && (action to event.deviceId) !in held) return@mapNotNull null
                 if (binding.keyCode == event.keyCode) dispatch(action, binding, value, event.deviceId, event.eventTime)
                 else null
             }
