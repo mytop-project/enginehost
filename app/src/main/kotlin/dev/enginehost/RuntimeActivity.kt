@@ -247,6 +247,12 @@ class RuntimeActivity : FragmentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         controllers.motion(event) || super.dispatchGenericMotionEvent(event)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus && runtimeStarted) controllers.releaseHeld()
+    }
+
     override fun onPause() {
         getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(controllerDevices)
         if (runtimeStarted) {
