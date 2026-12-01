@@ -336,7 +336,9 @@ class MainActivity : EnginehostActivity() {
     private fun drawShelves(loaded: LibraryBrowser.Shelves?) {
         val scroll = findViewById<View>(R.id.shelfScroll)
         val container = findViewById<LinearLayout>(R.id.shelves)
-        val previousCard = currentFocus?.tag as? ShelfGame
+        val focused = currentFocus
+        val previousCard = focused?.tag as? ShelfGame
+        val pickerHadFocus = focused is Button && focused.parent == container
         container.removeAllViews()
         grid.nextFocusUpId = upFromList()
         val short = resources.configuration.screenHeightDp < SizeClass.SHORT_HEIGHT_DP
@@ -353,11 +355,12 @@ class MainActivity : EnginehostActivity() {
             emptyList()
         }
         var matchingCard: View? = null
+        var shelfPicker: Button? = null
         var previousStrip: LinearLayout? = null
         val visibleShelves = if (short) listOfNotNull(shelves.firstOrNull { it.key == shortShelfKey } ?: shelves.firstOrNull()) else shelves
         visibleShelves.forEach { (key, title, games) ->
             if (short && shelves.size > 1) {
-                container.addView(Button(this, null, 0, R.style.Widget_Enginehost_Button_Tonal).apply {
+                val picker = Button(this, null, 0, R.style.Widget_Enginehost_Button_Tonal).apply {
                     id = View.generateViewId()
                     text = getString(R.string.shelf_choose, title)
                     setOnClickListener {
@@ -371,7 +374,9 @@ class MainActivity : EnginehostActivity() {
                             }
                         }.show()
                     }
-                })
+                }
+                shelfPicker = picker
+                container.addView(picker)
             } else {
                 container.addView(
                     (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { text = title },
@@ -420,8 +425,9 @@ class MainActivity : EnginehostActivity() {
         if (scroll.layoutParams.height != shelfHeight) {
             scroll.layoutParams = scroll.layoutParams.apply { height = shelfHeight }
         }
-        if (previousCard != null && !container.isInTouchMode) {
-            (matchingCard ?: primaryAction())?.requestFocus()
+        if (!container.isInTouchMode && (previousCard != null || pickerHadFocus)) {
+            val restore = if (pickerHadFocus) shelfPicker ?: previousStrip?.getChildAt(0) else matchingCard
+            (restore ?: primaryAction())?.requestFocus()
         }
     }
 
