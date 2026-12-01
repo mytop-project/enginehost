@@ -86,6 +86,10 @@ class RuntimeInputTap(private val activity: Activity) : InputManager.InputDevice
         pressedProfiles.clear()
     }
 
+    internal fun refreshProfiles() {
+        cache.clear()
+    }
+
     private val bindings = ControllerBindingStore(activity, HostMenu.scopeOf(activity), HostMenu.gameOf(activity))
 
     /**
@@ -522,6 +526,7 @@ object RuntimeInputInstaller : Application.ActivityLifecycleCallbacks {
     }
     override fun onActivityResumed(activity: Activity) {
         if (!isGame(activity)) return
+        listening[activity]?.refreshProfiles()
         RuntimeWatchdog.inFront = true
         RuntimeWatchdog.start(activity, activity.intent?.getStringExtra(RuntimeActivity.EXTRA_GAME))
     }
