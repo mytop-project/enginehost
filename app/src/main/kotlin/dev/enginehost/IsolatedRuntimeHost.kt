@@ -233,7 +233,6 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                     return@post
                                 }
                                 audioBridge = bridge
-                                bridge?.startPlayback()
                                 frameBufferPfd = framePfd
                                 frameBufferFile = frameFile
                                 pixels = IntArray(pixelCount.toInt())
@@ -325,6 +324,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
 
     fun pause() {
         activityResumed = false
+        audioBridge?.pausePlayback()
         if (loopHandler == null) return
         onLoop {
             stepping = false
@@ -336,6 +336,8 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     fun resume() {
         activityResumed = true
         if (runtimeFailureReported || loopHandler == null) return
+        runCatching { audioBridge?.startPlayback() }
+            .onFailure { Log.w(TAG, "Could not start isolated game audio", it) }
         onLoop {
             runCatching { service?.resumeRuntime() }
             val handler = loopHandler

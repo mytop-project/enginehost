@@ -83,6 +83,11 @@ internal class IsolatedAudioBridge private constructor(
     }
 
     fun startPlayback() {
+        val existing = audioTrack
+        if (existing != null) {
+            existing.play()
+            return
+        }
         val minBufferBytes = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val bufferBytes = maxOf(minBufferBytes, RING_CAPACITY)
         val track = AudioTrack(
@@ -108,8 +113,13 @@ internal class IsolatedAudioBridge private constructor(
         // own buffer, not the possibly-negative getMinBufferSize error
         // code) first forces the HAL to actually mix zeros for however long
         // it takes the ring reader below to catch up with real audio.
-        track.write(ByteArray(bufferBytes), 0, bufferBytes)
-        track.play()
+        try {
+            track.write(ByteArray(bufferBytes), 0, bufferBytes)
+            track.play()
+        } catch (error: RuntimeException) {
+            runCatching { track.release() }
+            throw error
+        }
         audioTrack = track
         playing = true
         val thread = Thread({
@@ -145,6 +155,10 @@ internal class IsolatedAudioBridge private constructor(
         thread.start()
     }
 
+    fun pausePlayback() {
+        audioTrack?.let { runCatching { it.pause() } }
+    }
+
     private fun Int.toRingOffset(): Int {
         val offset = this % RING_CAPACITY
         return if (offset < 0) offset + RING_CAPACITY else offset
@@ -152,9 +166,10 @@ internal class IsolatedAudioBridge private constructor(
 
     fun close() {
         playing = false
+        audioTrack?.let { runCatching { it.stop() } }
         playbackThread?.let { runCatching { it.join(500) } }
         playbackThread = null
-        audioTrack?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        audioTrack?.let { runCatching { it.release() } }
         audioTrack = null
         runCatching { Os.close(ownedFd) }
     }
