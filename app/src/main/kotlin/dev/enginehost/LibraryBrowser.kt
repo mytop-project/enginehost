@@ -246,7 +246,7 @@ class LibraryBrowser(
             if (gen != generation.get()) return@background
             val shelves = runCatching {
                 Shelves(
-                    continuePlaying = library.query(LibraryFilter(sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE).filter { it.playedAt > 0 },
+                    continuePlaying = library.query(LibraryFilter(sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE, playedOnly = true),
                     favourites = library.query(LibraryFilter(favourites = true, sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE),
                     recentlyAdded = library.query(LibraryFilter(sort = SortOrder.RECENTLY_ADDED), SHELF_SIZE),
                     engineLines = library.engineLineShelves(SHELF_SIZE),

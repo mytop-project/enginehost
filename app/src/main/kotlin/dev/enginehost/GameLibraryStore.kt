@@ -367,11 +367,12 @@ class GameLibraryStore(context: Context) : ScanStore {
     }
 
     /** The rows [filter] shows; [limit] keeps only the first few, for a shelf. */
-    fun query(filter: LibraryFilter, limit: Int? = null): List<GameRow> {
+    fun query(filter: LibraryFilter, limit: Int? = null, playedOnly: Boolean = false): List<GameRow> {
         val sql = LibraryQuery.build(filter)
+        val where = if (playedOnly) "(${sql.where}) AND played_at > 0" else sql.where
         val result = ArrayList<GameRow>()
         helper.readableDatabase.rawQuery(
-            "SELECT $COLUMNS FROM games WHERE ${sql.where} ORDER BY ${sql.orderBy}" + (limit?.let { " LIMIT $it" } ?: ""),
+            "SELECT $COLUMNS FROM games WHERE $where ORDER BY ${sql.orderBy}" + (limit?.let { " LIMIT $it" } ?: ""),
             sql.args.toTypedArray(),
         ).use { cursor ->
             while (cursor.moveToNext()) result += row(cursor)
