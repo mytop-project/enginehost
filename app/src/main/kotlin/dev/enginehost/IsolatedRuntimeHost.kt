@@ -80,7 +80,12 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
         if (runtimeFailureReported || !Async.alive(activity)) return
         runtimeFailureReported = true
         stepping = false
-        onLaunchFailure?.invoke(message) ?: activity.finish()
+        audioBridge?.pausePlayback()
+        if (showedGame) {
+            activity.failAndFinish(RuntimeActivity.GAME_STOPPED + message)
+        } else {
+            onLaunchFailure?.invoke(message) ?: activity.finish()
+        }
     }
 
     fun start(
