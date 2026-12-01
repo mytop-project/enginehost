@@ -24,6 +24,7 @@ internal class LibraryDb private constructor(private val appContext: Context) :
     override fun onConfigure(db: SQLiteDatabase) {
         // Readers (the list) must not wait for a scan's batches to commit.
         db.enableWriteAheadLogging()
+        db.setForeignKeyConstraintsEnabled(true)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -71,6 +72,7 @@ internal class LibraryDb private constructor(private val appContext: Context) :
         db.execSQL(OVERRIDES_TABLE)
         db.execSQL("CREATE TABLE scan_negatives (path TEXT PRIMARY KEY NOT NULL, sig INTEGER NOT NULL, seen_run INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE scan_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, root TEXT NOT NULL, started INTEGER NOT NULL, finished INTEGER, complete INTEGER NOT NULL DEFAULT 0)")
+        createPlaylistTables(db)
         importLegacyList(db)
     }
 
@@ -89,6 +91,28 @@ internal class LibraryDb private constructor(private val appContext: Context) :
         // used to screen a folder's top level before detecting, and missed a game one wrapper folder
         // down that Play ran (mytop-project/tracker#550, 2026-10-24).
         if (oldVersion < 5) db.execSQL("UPDATE games SET classified = 0 WHERE added = 1 AND engine IS NULL")
+        if (oldVersion < 6) createPlaylistTables(db)
+    }
+
+    private fun createPlaylistTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE playlists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL CHECK (length(trim(name)) > 0)
+            )
+            """.trimIndent(),
+        )
+        // Keep path membership if the library removes a game or a drive is disconnected.
+        db.execSQL(
+            """
+            CREATE TABLE playlist_games (
+                playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                path TEXT NOT NULL,
+                PRIMARY KEY (playlist_id, path)
+            )
+            """.trimIndent(),
+        )
     }
 
     /** The earlier library was a JSON list of paths, newest first, in preferences. */
@@ -115,7 +139,7 @@ internal class LibraryDb private constructor(private val appContext: Context) :
 
     companion object {
         private const val NAME = "game-library.db"
-        private const val VERSION = 5
+        private const val VERSION = 6
 
         /** One JSON object per game, keyed by its path: config keys the person set for this game, layered over the folder's file. */
         private const val OVERRIDES_TABLE = "CREATE TABLE IF NOT EXISTS game_overrides (path TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL)"
