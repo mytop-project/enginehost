@@ -53,7 +53,7 @@ class RuntimeActivity : FragmentActivity() {
         override fun onInputDeviceAdded(deviceId: Int) = Unit
         // An ongoing press may no longer match after the device's inputs change.
         override fun onInputDeviceChanged(deviceId: Int) = controllers.releaseHeld(deviceId)
-        override fun onInputDeviceRemoved(deviceId: Int) = controllers.releaseHeld(deviceId)
+        override fun onInputDeviceRemoved(deviceId: Int) = controllers.forgetDevice(deviceId)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

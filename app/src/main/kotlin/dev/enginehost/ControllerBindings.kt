@@ -226,26 +226,39 @@ class RuntimeControllerRouter(
     private val actions = bindings.actions()
     private data class HeldInput(val binding: ControllerBinding, val descriptor: String)
     private val held = mutableMapOf<Pair<ControllerAction, Int>, HeldInput>()
+    // A physical key can remain down after its mapped actions are released.
+    private val mappedKeys = mutableSetOf<Pair<Int, Int>>()
 
     fun key(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
-        if (!event.isControllerInput()) return false
+        val key = event.deviceId to event.keyCode
+        val continuingPress = event.action == KeyEvent.ACTION_UP || event.repeatCount > 0
+        val mappedPress = when {
+            event.action == KeyEvent.ACTION_UP -> mappedKeys.remove(key)
+            continuingPress -> key in mappedKeys
+            else -> {
+                mappedKeys.remove(key)
+                false
+            }
+        }
+        if (!mappedPress && !event.isControllerInput()) return false
         if (bindings.isBypassed()) {
             releaseHeld()
-            return false
+            return mappedPress
         }
         releaseChangedBindings(event.eventTime)
+        if (continuingPress && !mappedPress) return false
         val value = if (event.action == KeyEvent.ACTION_UP) 0f else 1f
-        val continuingPress = event.action == KeyEvent.ACTION_UP || event.repeatCount > 0
-        return actions.asSequence()
+        val consumed = actions.asSequence()
             .mapNotNull { action ->
                 val binding = bindings.get(action) as? ControllerBinding.Key ?: return@mapNotNull null
                 if (binding.keyCode != event.keyCode) return@mapNotNull null
                 if (continuingPress && (action to event.deviceId) !in held) return@mapNotNull null
-                // A held mapping owns the repeats and release even if the core declines them.
-                dispatch(action, binding, value, event.deviceId, event.eventTime) || continuingPress
+                dispatch(action, binding, value, event.deviceId, event.eventTime)
             }
             .fold(false) { consumed, current -> consumed || current }
+        if (!continuingPress && consumed) mappedKeys.add(key)
+        return mappedPress || consumed
     }
 
     fun motion(event: MotionEvent): Boolean {
@@ -296,6 +309,11 @@ class RuntimeControllerRouter(
             val (action, heldDevice) = key
             if (deviceId == null || deviceId == heldDevice) dispatch(action, input.binding, 0f, heldDevice, time)
         }
+    }
+
+    internal fun forgetDevice(deviceId: Int) {
+        releaseHeld(deviceId)
+        mappedKeys.removeAll { (device, _) -> device == deviceId }
     }
 
     companion object { private const val DEAD_ZONE = 0.18f }
