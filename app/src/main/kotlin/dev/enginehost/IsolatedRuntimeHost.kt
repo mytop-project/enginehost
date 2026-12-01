@@ -56,7 +56,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     private var frameBufferPfd: ParcelFileDescriptor? = null
     private var frameBufferFile: File? = null
     private var frameBytes: ByteArray = ByteArray(0)
-    private var stepping = false
+    @Volatile private var stepping = false
 
     /** A frame has reached the screen: an engine's [EngineHost.fail] from here on is the game stopping, not a failed start. */
     @Volatile private var showedGame = false
@@ -78,6 +78,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     private fun reportRuntimeStopped(message: String) {
         if (runtimeFailureReported || !Async.alive(activity)) return
         runtimeFailureReported = true
+        stepping = false
         onLaunchFailure?.invoke(message) ?: activity.finish()
     }
 
@@ -414,9 +415,15 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                     Async.onMain(activity) { reportRuntimeStopped("Could not read the isolated game's picture") }
                     return
                 }
-                showedGame = true
                 val snapshot = pixels.copyOf()
-                Async.onMain(activity) { view?.applyFrame(snapshot, band) }
+                Async.onMain(activity) {
+                    if (!runtimeFailureReported && connection != null) {
+                        view?.let {
+                            it.applyFrame(snapshot, band)
+                            showedGame = true
+                        }
+                    }
+                }
             }
             loopHandler?.postDelayed(this, FRAME_INTERVAL_MS)
         }
