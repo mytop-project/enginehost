@@ -51,7 +51,8 @@ class RuntimeActivity : FragmentActivity() {
     }
     private val controllerDevices = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = Unit
-        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        // An ongoing press may no longer match after the device's inputs change.
+        override fun onInputDeviceChanged(deviceId: Int) = controllers.releaseHeld(deviceId)
         override fun onInputDeviceRemoved(deviceId: Int) = controllers.releaseHeld(deviceId)
     }
 
