@@ -182,12 +182,6 @@ Java_dev_enginehost_RuntimeSandbox_lockdown0(JNIEnv *env, jclass clazz, jint fd,
     struct sbx_report confinement = {.size = sizeof(confinement)};
     log_handlers_masking_sigsys();
     int result = sbx_lockdown_checked(fd, &options, required, &confinement);
-    if (result == -EINVAL && audit && confinement.stage == SBX_REPORT_INSTALL_FAILED) {
-        /* Before Linux 4.14 there is no audit flag; a debug switch must not stop the game. */
-        __android_log_print(ANDROID_LOG_WARN, "EnginehostSandbox", "This kernel cannot audit seccomp; locking down without it");
-        options.flags &= ~SBX_LOCK_AUDIT;
-        result = sbx_lockdown_checked(fd, &options, required, &confinement);
-    }
     if (result != 0) {
         const char *stage = confinement.stage == SBX_REPORT_INSTALL_FAILED ? "installation"
             : confinement.stage == SBX_REPORT_PLANNED ? "policy negotiation" : "report preparation";
