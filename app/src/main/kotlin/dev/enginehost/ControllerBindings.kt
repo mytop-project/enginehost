@@ -236,13 +236,14 @@ class RuntimeControllerRouter(
         }
         releaseChangedBindings(event.eventTime)
         val value = if (event.action == KeyEvent.ACTION_UP) 0f else 1f
+        val continuingPress = event.action == KeyEvent.ACTION_UP || event.repeatCount > 0
         return actions.asSequence()
             .mapNotNull { action ->
                 val binding = bindings.get(action) as? ControllerBinding.Key ?: return@mapNotNull null
                 if (binding.keyCode != event.keyCode) return@mapNotNull null
-                if (value == 0f && (action to event.deviceId) !in held) return@mapNotNull null
-                // The native path never received the press for a held mapped action.
-                dispatch(action, binding, value, event.deviceId, event.eventTime) || value == 0f
+                if (continuingPress && (action to event.deviceId) !in held) return@mapNotNull null
+                // A held mapping owns the repeats and release even if the core declines them.
+                dispatch(action, binding, value, event.deviceId, event.eventTime) || continuingPress
             }
             .fold(false) { consumed, current -> consumed || current }
     }
