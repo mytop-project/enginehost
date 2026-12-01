@@ -565,7 +565,7 @@ private class HostRuntimeCallback(
                     .putExtra(RuntimeActivity.EXTRA_RESTART, true)
                     .putExtra(RuntimeActivity.EXTRA_RESTART_ARGUMENTS, arguments),
             )
-            activity.finish()
+            onRuntimeFinished()
         }
     }
 
