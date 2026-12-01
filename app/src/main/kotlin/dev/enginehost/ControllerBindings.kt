@@ -224,7 +224,7 @@ class RuntimeControllerRouter(
 
     /** Fixed for the session: the set is the scope's, and the scope is the game's. */
     private val actions = bindings.actions()
-    private val held = mutableSetOf<Pair<String, Int>>()
+    private val held = mutableMapOf<Pair<String, Int>, String>()
 
     fun key(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
@@ -252,19 +252,24 @@ class RuntimeControllerRouter(
         }.fold(false) { consumed, current -> consumed || current }
     }
 
-    private fun dispatch(action: String, value: Float, deviceId: Int, time: Long): Boolean {
-        val descriptor = InputDevice.getDevice(deviceId)?.descriptor.orEmpty()
+    private fun dispatch(
+        action: String, value: Float, deviceId: Int, time: Long,
+        descriptor: String = InputDevice.getDevice(deviceId)?.descriptor.orEmpty(),
+    ): Boolean {
         val consumed = runCatching {
             plugin()?.onControllerEvent(EngineControllerEvent(action, value, deviceId, descriptor, time)) == true
         }.getOrDefault(false)
         if (value == 0f) held.remove(action to deviceId)
-        else if (consumed) held.add(action to deviceId)
+        else if (consumed) held[action to deviceId] = descriptor
         return consumed
     }
 
-    internal fun releaseHeld() {
+    internal fun releaseHeld(deviceId: Int? = null) {
         val time = android.os.SystemClock.uptimeMillis()
-        held.toList().forEach { (action, deviceId) -> dispatch(action, 0f, deviceId, time) }
+        held.toList().forEach { (key, descriptor) ->
+            val (action, heldDevice) = key
+            if (deviceId == null || deviceId == heldDevice) dispatch(action, 0f, heldDevice, time, descriptor)
+        }
     }
 
     companion object { private const val DEAD_ZONE = 0.18f }

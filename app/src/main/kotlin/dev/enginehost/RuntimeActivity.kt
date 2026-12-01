@@ -4,6 +4,7 @@ import dev.droidtop.shared.version.Version
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
@@ -47,6 +48,11 @@ class RuntimeActivity : FragmentActivity() {
             ControllerScope.of(intent.getStringExtra(EXTRA_ENGINE), intent.getStringExtra(EXTRA_ENGINE_CONTEXT)),
             intent.getStringExtra(EXTRA_GAME),
         ) { plugin }
+    }
+    private val controllerDevices = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceRemoved(deviceId: Int) = controllers.releaseHeld(deviceId)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,6 +237,7 @@ class RuntimeActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(controllerDevices, null)
         if (runtimeStarted) callPlugin("resume") { onResume() }
         isolatedRuntime?.resume()
     }
@@ -241,6 +248,7 @@ class RuntimeActivity : FragmentActivity() {
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         controllers.motion(event) || super.dispatchGenericMotionEvent(event)
     override fun onPause() {
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(controllerDevices)
         if (runtimeStarted) {
             controllers.releaseHeld()
             callPlugin("pause") { onPause() }
