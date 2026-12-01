@@ -50,7 +50,7 @@ class RuntimeActivity : FragmentActivity() {
         ) { plugin }
     }
     private val controllerDevices = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceAdded(deviceId: Int) = controllers.forgetDevice(deviceId)
         // An ongoing press may no longer match after the device's inputs change.
         override fun onInputDeviceChanged(deviceId: Int) = controllers.releaseHeld(deviceId)
         override fun onInputDeviceRemoved(deviceId: Int) = controllers.forgetDevice(deviceId)
@@ -58,6 +58,7 @@ class RuntimeActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(controllerDevices, null)
         val display = FrameLayout(this)
         setContentView(display)
         val gameFolder = intent.getStringExtra(EXTRA_GAME)?.let(::File)
@@ -238,7 +239,6 @@ class RuntimeActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        getSystemService(InputManager::class.java)?.registerInputDeviceListener(controllerDevices, null)
         if (runtimeStarted) callPlugin("resume") { onResume() }
         isolatedRuntime?.resume()
     }
@@ -255,7 +255,6 @@ class RuntimeActivity : FragmentActivity() {
     }
 
     override fun onPause() {
-        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(controllerDevices)
         if (runtimeStarted) {
             controllers.releaseHeld()
             callPlugin("pause") { onPause() }
@@ -268,6 +267,7 @@ class RuntimeActivity : FragmentActivity() {
         super.onStop()
     }
     override fun onDestroy() {
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(controllerDevices)
         callPlugin("destroy") { onDestroy() }
         isolatedRuntime?.destroy()
         isolatedRuntime = null
