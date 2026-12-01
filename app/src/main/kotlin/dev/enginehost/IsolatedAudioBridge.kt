@@ -85,7 +85,7 @@ internal class IsolatedAudioBridge private constructor(
     fun startPlayback() {
         val existing = audioTrack
         if (existing != null) {
-            existing.play()
+            if (playing) existing.play()
             return
         }
         val minBufferBytes = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
@@ -161,6 +161,11 @@ internal class IsolatedAudioBridge private constructor(
                 }
             } catch (error: Exception) {
                 if (playing) Log.w(TAG, "Could not transfer isolated game audio", error)
+            } finally {
+                if (playing) {
+                    playing = false
+                    runCatching { track.stop() }
+                }
             }
         }, "enginehost-isolated-audio")
         playbackThread = thread
