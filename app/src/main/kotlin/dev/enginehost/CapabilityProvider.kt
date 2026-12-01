@@ -27,28 +27,48 @@ class CapabilityProvider : ContentProvider() {
         require(selection == null && selectionArgs == null) { "Capability filtering is not supported" }
         val requested = projection?.toList() ?: COLUMNS
         require(requested.all(COLUMNS::contains)) { "Unknown capability column" }
+        val app = requireNotNull(context)
+        val installed = PluginRegistry.discover(app)
+        val trustStates = if (LAUNCH_CANDIDATE in requested || NEEDS_APPROVAL in requested) {
+            val trust = runCatching { PluginTrustStore(app) }.getOrNull()
+            if (trust == null) emptyMap() else buildMap {
+                installed.forEach { plugin ->
+                    runCatching { trust.state(plugin) }.getOrNull()?.let { put(plugin, it) }
+                }
+            }
+        } else emptyMap()
+        val launchCandidates = if (LAUNCH_CANDIDATE in requested) {
+            PluginResolver.currentBuilds(installed.filter { it in trustStates }, null) { trustStates.getValue(it) }
+                .filter { it.apiVersion == dev.enginehost.api.EnginePluginContract.API_VERSION }
+                .toSet()
+        } else emptySet()
         return MatrixCursor(requested.toTypedArray()).apply {
-            PluginRegistry.discover(requireNotNull(context)).forEach { plugin ->
+            installed.forEach { plugin ->
                 plugin.info.capabilities.forEach { capability ->
-                    val values = mapOf(
-                        BUNDLE_ID to plugin.bundleId,
-                        ENGINE to plugin.info.engine,
-                        ENGINE_CONTEXT to capability.engineContext,
-                        PLUGIN_VERSION to plugin.info.pluginVersion.toString(),
-                        RUNTIME_VERSION to capability.runtimeVersion.toString(),
-                        SUPPORTED_VERSIONS to JSONArray(capability.supportedVersions.map(Version::toString)).toString(),
-                        SUPPORTED_SERIES to JSONArray(capability.supportedSeries.map(VersionSeries::toString)).toString(),
-                        SUPPORTED_RANGES to JSONArray().apply {
-                            capability.supportedRanges.forEach { range ->
-                                put(JSONObject().put("min", range.min.toString()).put("max", range.max.toString()))
-                            }
-                        }.toString(),
-                        RUNTIME_REQUIREMENTS to JSONObject().apply {
-                            capability.runtimeComponents.forEach { (name, version) -> put(name, version.toString()) }
-                        }.toString(),
-                        ORIGIN to plugin.origin,
-                    )
-                    addRow(requested.map(values::get).toTypedArray())
+                    val values = requested.map { column ->
+                        when (column) {
+                            BUNDLE_ID -> plugin.bundleId
+                            ENGINE -> plugin.info.engineOf(capability)
+                            ENGINE_CONTEXT -> capability.engineContext
+                            PLUGIN_VERSION -> plugin.info.pluginVersion.toString()
+                            RUNTIME_VERSION -> capability.runtimeVersion.toString()
+                            SUPPORTED_VERSIONS -> JSONArray(capability.supportedVersions.map(Version::toString)).toString()
+                            SUPPORTED_SERIES -> JSONArray(capability.supportedSeries.map(VersionSeries::toString)).toString()
+                            SUPPORTED_RANGES -> JSONArray().apply {
+                                capability.supportedRanges.forEach { range ->
+                                    put(JSONObject().put("min", range.min.toString()).put("max", range.max.toString()))
+                                }
+                            }.toString()
+                            RUNTIME_REQUIREMENTS -> JSONObject().apply {
+                                capability.runtimeComponents.forEach { (name, version) -> put(name, version.toString()) }
+                            }.toString()
+                            ORIGIN -> plugin.origin
+                            LAUNCH_CANDIDATE -> if (plugin in launchCandidates) 1 else 0
+                            NEEDS_APPROVAL -> if (trustStates[plugin] == PluginTrustState.PENDING) 1 else 0
+                            else -> error("Unknown capability column: $column")
+                        }
+                    }
+                    addRow(values.toTypedArray())
                 }
             }
         }
@@ -136,9 +156,11 @@ class CapabilityProvider : ContentProvider() {
         const val SUPPORTED_RANGES = "supportedRanges"
         const val RUNTIME_REQUIREMENTS = "runtimeRequirements"
         const val ORIGIN = "origin"
+        const val LAUNCH_CANDIDATE = "launchCandidate"
+        const val NEEDS_APPROVAL = "needsApproval"
         val COLUMNS = listOf(
             BUNDLE_ID, ENGINE, ENGINE_CONTEXT, PLUGIN_VERSION, RUNTIME_VERSION,
-            SUPPORTED_VERSIONS, SUPPORTED_SERIES, SUPPORTED_RANGES, RUNTIME_REQUIREMENTS, ORIGIN,
+            SUPPORTED_VERSIONS, SUPPORTED_SERIES, SUPPORTED_RANGES, RUNTIME_REQUIREMENTS, ORIGIN, LAUNCH_CANDIDATE, NEEDS_APPROVAL,
         )
     }
 }

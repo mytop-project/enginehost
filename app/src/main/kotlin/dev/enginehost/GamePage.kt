@@ -26,12 +26,14 @@ class GamePage(
     private val root: View,
     /** Called after the game was taken off the list. */
     private val onRemoved: () -> Unit,
+    private val onLibraryChanged: () -> Unit = {},
 ) {
     private var folder: File? = null
 
     /** What the primary button does; Play until the state has been read. */
     private var primary = GamePrimary.PLAY
-    private var favourite = false
+    private var favourite: Boolean? = null
+    private val favouriteWrites = mutableSetOf<File>()
 
     /** Whether the person chose this game's picture, read with the rest of its state. */
     private var chosenPicture = false
@@ -60,7 +62,29 @@ class GamePage(
 
     /** Shows [game]'s page. */
     fun show(game: File) {
-        if (folder != game) folderLineExpanded = false
+        if (folder != game) {
+            folderLineExpanded = false
+            primary = GamePrimary.PLAY
+            favourite = null
+            chosenPicture = false
+            playButton.setText(primary.label)
+            playButton.isEnabled = false
+            root.findViewById<View>(R.id.retryGameDetails).visibility = View.GONE
+            showTestingRow(game, null)
+            root.findViewById<android.view.ViewGroup>(R.id.gameSections).removeAllViews()
+            root.findViewById<View>(R.id.gameEngine).visibility = View.GONE
+            root.findViewById<View>(R.id.plateLine).visibility = View.GONE
+            root.findViewById<ImageView>(R.id.plateArt).apply {
+                setImageDrawable(null)
+                visibility = View.GONE
+            }
+            root.findViewById<View>(R.id.platePlaceholder).visibility = View.VISIBLE
+            root.findViewById<TextView>(R.id.gameStatus).apply {
+                setText(R.string.game_details_loading)
+                setTextColor(ContextCompat.getColor(activity, R.color.eh_text_secondary))
+                visibility = View.VISIBLE
+            }
+        }
         folder = game
         refresh()
     }
@@ -72,6 +96,12 @@ class GamePage(
 
     /** The game this page shows, or null before one was chosen. */
     val game: File? get() = folder
+
+    /** Play may be disabled while the game loads or when the folder is unavailable. */
+    fun focusTarget(): View =
+        playButton.takeIf { it.isEnabled }
+            ?: root.findViewById<View>(R.id.retryGameDetails).takeIf { it.isShown }
+            ?: root.findViewById(R.id.setupButton)
 
     /**
      * The folder is named the way the person knows it; the full location (a raw
@@ -98,6 +128,13 @@ class GamePage(
     fun refresh() {
         val game = folder ?: return
         val current = ++generation
+        val retry = root.findViewById<Button>(R.id.retryGameDetails)
+        val statusView = root.findViewById<TextView>(R.id.gameStatus)
+        if (retry.visibility == View.VISIBLE) {
+            statusView.setText(R.string.game_details_loading)
+            statusView.setTextColor(ContextCompat.getColor(activity, R.color.eh_text_secondary))
+            retry.isClickable = false
+        }
         showFolderLine()
         showTitle(game, null)
         Async.run {
@@ -106,24 +143,47 @@ class GamePage(
             Async.onMain(activity) {
                 if (current == generation && folder == game) showTestingRow(game, testing)
             }
-            val isFavourite = runCatching { GameLibraryStore(activity.applicationContext).isFavourite(game) }.getOrDefault(false)
-            val hasChosenPicture = GameArt.hasChosen(activity, game)
-            val status = GameStatus.of(activity, game)
+            val isFavourite = runCatching { GameLibraryStore(activity.applicationContext).isFavourite(game) }.getOrNull()
+            val hasChosenPicture = runCatching { GameArt.hasChosen(activity, game) }.getOrDefault(false)
+            val status = try {
+                GameStatus.of(activity, game)
+            } catch (error: Exception) {
+                Async.onMain(activity) {
+                    if (folder != game || current != generation) return@onMain
+                    val sections = root.findViewById<android.view.ViewGroup>(R.id.gameSections)
+                    val restoreFocus = !retry.isInTouchMode && (playButton.hasFocus() || sections.hasFocus())
+                    playButton.isEnabled = false
+                    sections.removeAllViews()
+                    retry.visibility = View.VISIBLE
+                    retry.setOnClickListener { if (retry.isClickable) refresh() }
+                    retry.isClickable = true
+                    if (restoreFocus) retry.requestFocus()
+                    statusView.apply {
+                        text = ErrorText.of(activity, error, R.string.game_details_failed)
+                        visibility = View.VISIBLE
+                        setTextColor(ContextCompat.getColor(activity, R.color.eh_caution))
+                    }
+                }
+                return@run
+            }
             // The art is the game's own icon (GameIcon), read from the same
             // config the status just resolved. The executable can sit on
             // removable storage, so this stays off the thread that is drawing.
-            val art = status.config?.let { GameArt.load(activity, game, it) }
+            val art = status.config?.let { config -> runCatching { GameArt.load(activity, game, config) }.getOrNull() }
             Async.onMain(activity) {
                 if (folder != game || current != generation) return@onMain
                 showTitle(game, status.title)
-                showFavourite(isFavourite)
+                favourite = isFavourite
                 chosenPicture = hasChosenPicture
                 primary = status.primary
                 playButton.apply {
                     setText(status.primary.label)
                     isEnabled = status.primary.enabled
                 }
-                root.findViewById<TextView>(R.id.gameStatus).apply {
+                val retryHadFocus = retry.hasFocus()
+                retry.visibility = View.GONE
+                if (retryHadFocus) focusTarget().requestFocus()
+                statusView.apply {
                     text = status.text
                     // "Ready" said nothing Play does not (mytop-project/tracker#620, E10): the line shows only what stands in the way.
                     visibility = if (status.ok) View.GONE else View.VISIBLE
@@ -149,10 +209,29 @@ class GamePage(
     /** The sections read the plugin catalogs and the save folder, so they come a moment after the page, off the main thread. */
     private fun loadSections(game: File, status: GameStatus, current: Int) {
         Async.load(activity, work = {
-            runCatching { GameSectionsLoader.load(activity.applicationContext, game, status) }.getOrNull()
+            GameSectionsLoader.load(activity.applicationContext, game, status)
+        }, failed = {
+            if (folder == game && current == generation) {
+                val container = root.findViewById<android.widget.LinearLayout>(R.id.gameSections)
+                val restoreFocus = container.hasFocus() && !container.isInTouchMode
+                container.removeAllViews()
+                val retry = activity.layoutInflater.inflate(R.layout.item_primary_button, container, false) as Button
+                retry.setText(R.string.game_sections_retry)
+                retry.setOnClickListener {
+                    if (!retry.isClickable) return@setOnClickListener
+                    retry.isClickable = false
+                    retry.setText(R.string.game_sections_loading)
+                    loadSections(game, status, current)
+                }
+                container.addView(retry)
+                if (restoreFocus) retry.requestFocus()
+            }
         }) { sections ->
-            if (sections == null || folder != game || current != generation) return@load
-            GameSectionsView(activity, root.findViewById(R.id.gameSections), game) { refresh() }.show(sections)
+            if (folder != game || current != generation) return@load
+            val container = root.findViewById<android.widget.LinearLayout>(R.id.gameSections)
+            val restoreFocus = container.hasFocus() && !container.isInTouchMode
+            GameSectionsView(activity, container, game) { refresh() }.show(sections)
+            if (restoreFocus && !container.hasFocus()) focusTarget().requestFocus()
         }
     }
 
@@ -189,16 +268,22 @@ class GamePage(
     }
 
     /** Marks or unmarks this game as a favourite; the database is written off the main thread. */
-    private fun toggleFavourite() {
-        val game = folder ?: return
-        val mark = !favourite
-        showFavourite(mark)
+    private fun setFavourite(game: File, mark: Boolean) {
+        if (!favouriteWrites.add(game)) return
         val library = GameLibraryStore(activity.applicationContext)
-        Async.run { library.setFavourite(game, mark) }
-    }
-
-    private fun showFavourite(on: Boolean) {
-        favourite = on
+        Async.load(activity, work = { library.setFavourite(game, mark) }, failed = { error ->
+            favouriteWrites.remove(game)
+            if (folder == game) {
+                Toast.makeText(activity, ErrorText.of(activity, error, R.string.favourite_write_failed), Toast.LENGTH_LONG).show()
+            }
+        }) {
+            favouriteWrites.remove(game)
+            onLibraryChanged()
+            if (folder == game) {
+                favourite = mark
+                refresh()
+            }
+        }
     }
 
     /**
@@ -207,16 +292,46 @@ class GamePage(
      */
     private fun showManage() {
         val game = folder ?: return
+        val title = root.findViewById<TextView>(R.id.gameTitle).text.toString().ifBlank { game.name }
         Sheet(activity)
             .title(R.string.action_manage)
-            .choice(if (favourite) R.string.action_remove_favourite else R.string.action_add_favourite) { toggleFavourite() }
+            .apply {
+                when (favourite) {
+                    true -> choice(R.string.action_remove_favourite) { setFavourite(game, false) }
+                    false -> choice(R.string.action_add_favourite) { setFavourite(game, true) }
+                    null -> choice(R.string.favourite_read_retry) { if (folder == game) refresh() }
+                }
+            }
+            .choice(R.string.playlist_add_game) { addToPlaylist(game) }
             .choice(R.string.action_choose_picture) { choosePicture(game) }
             .apply {
                 if (chosenPicture) choice(R.string.action_own_picture) { ownPicture(game) }
             }
             .choice(R.string.action_report) { activity.startActivity(ProblemReportActivity.intent(activity, game)) }
-            .choice(R.string.action_remove, Sheet.Tone.DANGER) { confirmRemove() }
+            .choice(R.string.action_remove, Sheet.Tone.DANGER) { confirmRemove(game, title) }
             .show()
+    }
+
+    private fun addToPlaylist(game: File) {
+        val library = GameLibraryStore(activity.applicationContext)
+        val failed: (Throwable) -> Unit = {
+            Toast.makeText(activity, R.string.playlist_operation_failed, Toast.LENGTH_SHORT).show()
+        }
+        Async.load(activity, work = library::playlists, failed = failed) { playlists ->
+            val sheet = Sheet(activity).title(R.string.playlist_add_game)
+            if (playlists.isEmpty()) {
+                sheet.message(R.string.playlist_create_first).choice(android.R.string.ok) {}
+            }
+            playlists.forEach { playlist ->
+                sheet.choice(playlist.name) {
+                    Async.load(activity, work = { library.addPlaylistGame(playlist.id, game) }, failed = failed) {
+                        onLibraryChanged()
+                        Toast.makeText(activity, R.string.playlist_game_added, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            sheet.show()
+        }
     }
 
     /** A picture of the person's own for this game (mytop-project/tracker#240), from the device's picker. */
@@ -234,6 +349,8 @@ class GamePage(
             }) { failure ->
                 if (failure != null) {
                     Toast.makeText(activity, ErrorText.of(activity, failure, R.string.picture_unusable), Toast.LENGTH_LONG).show()
+                } else {
+                    onLibraryChanged()
                 }
                 refresh()
             }
@@ -242,7 +359,12 @@ class GamePage(
     }
 
     private fun ownPicture(game: File) {
-        Async.load(activity, work = { GameArt.clearChosen(activity.applicationContext, game) }) { refresh() }
+        Async.load(activity, work = { GameArt.clearChosen(activity.applicationContext, game) }, failed = {
+            Toast.makeText(activity, R.string.picture_remove_failed, Toast.LENGTH_LONG).show()
+        }) {
+            onLibraryChanged()
+            refresh()
+        }
     }
 
     private fun openSetup() {
@@ -262,14 +384,17 @@ class GamePage(
         GameRunner.run(activity, game)
     }
 
-    private fun confirmRemove() {
-        val game = folder ?: return
+    private fun confirmRemove(game: File, title: String) {
         Sheet(activity)
             .title(R.string.remove_game_title)
-            .message(R.string.remove_game_message)
+            .message(activity.getString(R.string.remove_game_message, title))
             .choice(R.string.remove, Sheet.Tone.DANGER) {
                 val library = GameLibraryStore(activity.applicationContext)
-                Async.load(activity, work = { library.forget(game) }) { onRemoved() }
+                Async.load(activity, work = { library.forget(game) }, failed = { error ->
+                    Toast.makeText(activity, ErrorText.of(activity, error, R.string.library_remove_failed), Toast.LENGTH_LONG).show()
+                }) {
+                    if (folder == game) onRemoved() else onLibraryChanged()
+                }
             }
             .show()
     }

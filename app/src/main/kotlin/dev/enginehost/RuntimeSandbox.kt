@@ -8,6 +8,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
+import android.os.DeadObjectException
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -49,6 +50,8 @@ import java.io.File
  */
 object RuntimeSandbox {
     private const val TAG = "EnginehostSandbox"
+    internal const val STARTUP_ERROR = "Enginehost couldn't start the required sandbox, so the game wasn't started."
+    internal const val BROKER_STARTUP_ERROR = "Enginehost couldn't connect to the required sandbox broker. Try starting the game again."
 
     /** Once per process; the filter cannot be removed, and a second copy would add nothing. */
     fun apply() {
@@ -87,7 +90,7 @@ object RuntimeSandbox {
     // Held for the life of the process: a stable provider reference keeps
     // the broker's process alive with this one, and takes this one down if
     // the broker's dies, so a locked-down process is never left brokerless.
-    @Volatile private var broker: ContentProviderClient? = null
+    private var broker: ContentProviderClient? = null
 
     /**
      * Confines this process (the sandbox library, vendor/sandbox, sbx.h): from here on
@@ -143,6 +146,7 @@ object RuntimeSandbox {
     }
 
     /** Has the broker serve one launch's rules; answers the confined side's end of the socket, or null. */
+    @Synchronized
     private fun serveBroker(
         context: Context,
         game: File,
@@ -183,6 +187,12 @@ object RuntimeSandbox {
                     }
                 },
             )?.getBoolean(SandboxBrokerProvider.SERVED) == true
+        } catch (e: DeadObjectException) {
+            val deadClient = broker
+            broker = null
+            runCatching { deadClient?.close() }
+            Log.w(TAG, "The sandbox broker disconnected during launch setup", e)
+            false
         } catch (e: Exception) {
             Log.w(TAG, "The sandbox broker did not answer", e)
             false
@@ -191,6 +201,7 @@ object RuntimeSandbox {
         }
         if (!served) {
             pair[1].close()
+            Log.w(TAG, "The sandbox broker did not confirm launch setup")
             return null
         }
         return pair[1]
@@ -203,12 +214,16 @@ object RuntimeSandbox {
         val probe = DebugProperty.get("npeprobe") == "1"
         if (probe) probeNullCheck("before the lockdown")
         val result = lockdown0(broker.detachFd(), OWN_OPENS, learn, audit)
-        if (result == 0) Log.i(TAG, "Process locked down: files only through the broker, no sockets, no exec")
-        else Log.w(TAG, "Process NOT locked down: errno ${-result}")
-        if (probe) probeNullCheck("after the lockdown")
+        if (result == 0) {
+            if (learn) Log.w(TAG, "Sandbox learning mode active. Policy refusals are recorded without enforcement.")
+            else Log.i(TAG, "Sandbox policy enforced. See EnginehostSandbox for applied guarantees.")
+            if (probe) probeNullCheck("after the lockdown")
+            return true
+        }
+        Log.w(TAG, "Sandbox installation or negotiation failed: errno ${-result}")
         // EDEADLK: a thread has SIGSYS blocked and would kill the process on its first trapped call.
         if (result == -EDEADLK) Log.w(TAG, "Threads with SIGSYS blocked: ${sigsysBlockedThreads().joinToString()}")
-        return result == 0
+        return false
     }
 
     /**

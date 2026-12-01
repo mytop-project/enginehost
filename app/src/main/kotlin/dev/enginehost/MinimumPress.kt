@@ -21,26 +21,30 @@ internal class MinimumPress<E>(
     private val now: () -> Long,
     private val later: (delayMs: Long, run: () -> Unit) -> Unit,
 ) {
-    private val downAt = HashMap<Int, Long>()
-    private val held = HashMap<Int, () -> Unit>()
+    private data class Button(val deviceId: Int, val keyCode: Int)
+
+    private val downAt = HashMap<Button, Long>()
+    private val held = HashMap<Button, () -> Unit>()
 
     /** A press of [key]: delivers a release still held for it first, then lets this press through. */
-    fun down(key: Int) {
-        held.remove(key)?.invoke()
-        downAt[key] = now()
+    fun down(key: Int, deviceId: Int = 0) {
+        val button = Button(deviceId, key)
+        held.remove(button)?.invoke()
+        downAt[button] = now()
     }
 
     /**
      * A release of [key], to be handed on with [deliver]. True when it was
      * delivered now; false when it is held and [deliver] runs later.
      */
-    fun up(key: Int, event: E, deliver: (E) -> Unit): Boolean {
-        val pressedAt = downAt.remove(key) ?: return deliverNow(event, deliver)
+    fun up(key: Int, event: E, deviceId: Int = 0, deliver: (E) -> Unit): Boolean {
+        val button = Button(deviceId, key)
+        val pressedAt = downAt.remove(button) ?: return deliverNow(event, deliver)
         val wait = minimumMs - (now() - pressedAt)
         if (wait <= 0) return deliverNow(event, deliver)
         val run = { deliver(event) }
-        held[key] = run
-        later(wait) { if (held[key] === run) held.remove(key)?.invoke() }
+        held[button] = run
+        later(wait) { if (held[button] === run) held.remove(button)?.invoke() }
         return false
     }
 

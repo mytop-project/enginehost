@@ -51,9 +51,6 @@ class Sheet(private val activity: Activity) {
     private var onCancel: (() -> Unit)? = null
     private var onDismiss: (() -> Unit)? = null
 
-    /** The row the pad starts on: the current value, else the first. */
-    private var padStart: View? = null
-
     /**
      * A warning rather than a question: a red title over a red plate, for
      * what the owner asked to be a "big red warning" (tracker#482). Its
@@ -137,12 +134,13 @@ class Sheet(private val activity: Activity) {
             if (firstFocus == null || choice.current) firstFocus = row
         }
         list.visibility = if (choices.isEmpty()) View.GONE else View.VISIBLE
+        val padStart = firstFocus
 
         val hints = HintRow.create(dialog.context)
         HintRow.fill(
             hints,
             listOfNotNull(
-                Hint("A", R.string.hint_select) { pressA(dialog) }.takeIf { choices.isNotEmpty() },
+                Hint("A", R.string.hint_select) { pressA(dialog, padStart) }.takeIf { choices.isNotEmpty() },
                 Hint("B", R.string.back) { dialog.cancel() },
             ),
         )
@@ -156,11 +154,11 @@ class Sheet(private val activity: Activity) {
         dialog.setCanceledOnTouchOutside(true)
         dialog.setOnCancelListener { onCancel?.invoke() }
         dialog.setOnDismissListener { onDismiss?.invoke() }
-        dialog.setOnKeyListener { _, keyCode, event -> onKey(dialog, keyCode, event) }
+        val pressedKeys = mutableMapOf<Pair<Int, Int>, DialogPress>()
+        dialog.setOnKeyListener { _, keyCode, event -> onKey(dialog, keyCode, event, pressedKeys, padStart) }
         place(dialog)
         dialog.show()
-        padStart = firstFocus
-        firstFocus?.requestFocus()
+        padStart?.requestFocus()
         return dialog
     }
 
@@ -170,20 +168,31 @@ class Sheet(private val activity: Activity) {
      * different key. X and Y are swallowed: their fallbacks (DEL, SPACE)
      * would edit a text field or press a row.
      */
-    private fun onKey(dialog: Dialog, keyCode: Int, event: KeyEvent): Boolean {
-        val up = event.action == KeyEvent.ACTION_UP
-        return when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
-                if (up) dialog.cancel()
-                true
-            }
-            KeyEvent.KEYCODE_BUTTON_A -> {
-                if (up) pressA(dialog)
-                true
-            }
-            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> true
-            else -> false
+    private data class DialogPress(val downTime: Long, val focused: View?)
+
+    private fun onKey(
+        dialog: Dialog,
+        keyCode: Int,
+        event: KeyEvent,
+        pressedKeys: MutableMap<Pair<Int, Int>, DialogPress>,
+        padStart: View?,
+    ): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_X || keyCode == KeyEvent.KEYCODE_BUTTON_Y) return true
+        if (keyCode != KeyEvent.KEYCODE_BUTTON_A && keyCode != KeyEvent.KEYCODE_BUTTON_B && keyCode != KeyEvent.KEYCODE_ESCAPE) {
+            return false
         }
+        val key = event.deviceId to keyCode
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            pressedKeys[key] = DialogPress(event.downTime, dialog.currentFocus)
+        }
+        if (event.action == KeyEvent.ACTION_UP) {
+            val press = pressedKeys.remove(key)
+            if (press != null && press.downTime == event.downTime && !event.isCanceled) {
+                if (keyCode != KeyEvent.KEYCODE_BUTTON_A) dialog.cancel()
+                else if (press.focused === dialog.currentFocus) pressA(dialog, padStart)
+            }
+        }
+        return true
     }
 
     /**
@@ -192,10 +201,11 @@ class Sheet(private val activity: Activity) {
      * A shows the selection on the row the pad starts on, and the next presses
      * it, so A never picks a row the person has not seen selected.
      */
-    private fun pressA(dialog: Dialog) {
+    private fun pressA(dialog: Dialog, padStart: View?) {
         val focused = dialog.currentFocus
         val touch = dialog.window?.decorView?.isInTouchMode == true
-        if (focused != null && !touch) focused.performClick() else padStart?.requestFocusFromTouch()
+        if (focused?.isEnabled == true && !touch && focused.performClick()) return
+        padStart?.requestFocusFromTouch()
     }
 
     /** Bottom edge, full width, upright; right edge, full height, capped width, in landscape. */

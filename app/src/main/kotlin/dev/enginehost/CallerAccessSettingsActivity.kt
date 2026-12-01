@@ -1,6 +1,7 @@
 package dev.enginehost
 
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -20,6 +21,7 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
     private lateinit var store: CallerAccessStore
     private lateinit var list: ViewGroup
     private lateinit var emptyState: TextView
+    private var loadingCallers = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,10 +36,10 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
 
     override fun onResume() {
         super.onResume()
-        render()
+        render(currentFocus?.tag as? String)
     }
 
-    private fun render() {
+    private fun render(focusPackage: String?) {
         list.removeAllViews()
         val decided = store.all()
         // Every package that has an explicit decision, plus every real
@@ -46,34 +48,50 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
         // caller out of offerAddCaller's own query, but it should never
         // keep it off this list once it has really called (owner, build
         // 234 follow-up).
-        val keys = (decided.keys + CallerSightingsStore(this).all()).distinct().sortedBy { displayName(it) }
-        emptyState.visibility = if (keys.isEmpty()) View.VISIBLE else View.GONE
-        keys.forEach { key -> addRow(key, decided[key]) }
+        val labels = (decided.keys + CallerSightingsStore(this).all()).associateWith(::displayName)
+        val labelCounts = labels.values.groupingBy { it }.eachCount()
+        emptyState.visibility = if (labels.isEmpty()) View.VISIBLE else View.GONE
+        var focusRow: View? = null
+        labels.entries.sortedWith(compareBy({ it.value }, { it.key })).forEach { (key, label) ->
+            val row = addRow(key, label, decided[key], labelCounts.getValue(label) > 1)
+            if (key == focusPackage) focusRow = row
+        }
+        if (!list.isInTouchMode) {
+            if (focusPackage != null) (focusRow ?: primaryAction())?.requestFocus()
+            else selectPrimaryAction()
+        }
     }
 
-    private fun addRow(key: String, decision: CallerDecision?) {
+    private fun addRow(key: String, label: String, decision: CallerDecision?, showPackage: Boolean): View {
         val row = layoutInflater.inflate(R.layout.item_caller_access, list, false)
-        row.findViewById<TextView>(R.id.callerName).text = displayName(key)
+        row.tag = key
+        row.findViewById<TextView>(R.id.callerName).text = label
+        if (showPackage) row.findViewById<TextView>(R.id.callerPackage).apply {
+            text = key
+            visibility = View.VISIBLE
+        }
         row.findViewById<TextView>(R.id.callerDecisionValue).setText(
             when (decision) {
                 CallerDecision.ALLOW -> R.string.launch_access_allowed
                 CallerDecision.BLOCK -> R.string.launch_access_blocked
-                null -> R.string.launch_access_ask
+                null -> R.string.launch_access_default
             },
         )
-        row.setOnClickListener { offerChange(key, decision) }
+        row.setOnClickListener { offerChange(key, decision, showPackage) }
         list.addView(row)
+        return row
     }
 
     private fun displayName(key: String): String =
         CallerLabels.of(this, key)
 
-    private fun offerChange(key: String, current: CallerDecision?) {
-        Sheet(this)
-            .title(displayName(key))
+    private fun offerChange(key: String, current: CallerDecision?, showPackage: Boolean) {
+        val sheet = Sheet(this).title(displayName(key))
+        if (showPackage) sheet.message(key)
+        sheet
             .choice(getString(R.string.launch_access_allow), current = current == CallerDecision.ALLOW) {
                 store.setDecision(key, CallerDecision.ALLOW)
-                render()
+                render(key)
             }
             .choice(
                 getString(R.string.launch_access_block),
@@ -81,13 +99,15 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
                 tone = Sheet.Tone.DANGER,
             ) {
                 store.setDecision(key, CallerDecision.BLOCK)
-                render()
+                render(key)
             }
-            .choice(R.string.launch_access_remove) {
+        if (current != null) {
+            sheet.choice(R.string.launch_access_remove) {
                 store.setDecision(key, null)
-                render()
+                render(key)
             }
-            .show()
+        }
+        sheet.show()
     }
 
     /**
@@ -97,8 +117,30 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
      * main thread: it asks the package manager about every app.
      */
     private fun offerAddCaller() {
+        if (loadingCallers) return
+        loadingCallers = true
+        val addButton = findViewById<Button>(R.id.addCallerButton)
+        addButton.setText(R.string.launch_access_add_loading)
         val decided = store.all().keys
-        Async.load(this, work = { runCatching { CallerPicker.load(this, decided) }.getOrDefault(emptyList()) }, show = ::showAddCaller)
+        fun finishLoading() {
+            loadingCallers = false
+            addButton.setText(R.string.launch_access_add)
+        }
+        Async.load(
+            this,
+            work = { CallerPicker.load(this, decided) },
+            failed = { error ->
+                finishLoading()
+                Log.w("CallerAccessSettings", "Could not load the app picker", error)
+                Sheet(this).title(R.string.launch_access_add)
+                    .message(R.string.launch_access_add_failed)
+                    .choice(R.string.launch_access_add_retry) { offerAddCaller() }
+                    .show()
+            },
+        ) { candidates ->
+            finishLoading()
+            showAddCaller(candidates)
+        }
     }
 
     private fun showAddCaller(all: List<CallerCandidate>) {
@@ -107,24 +149,24 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
             return
         }
         val relevant = CallerPicker.relevant(all)
+        val labelCounts = all.groupingBy { it.label }.eachCount()
         val sheet = Sheet(this).title(R.string.launch_access_add)
         if (relevant.isEmpty()) sheet.message(R.string.launch_access_add_none)
-        addCandidates(sheet, relevant)
+        addCandidates(sheet, relevant, labelCounts)
         if (relevant.size < all.size) {
-            sheet.choice(R.string.launch_access_show_all) { showEveryApp(all) }
+            sheet.choice(R.string.launch_access_show_all) { showEveryApp(all, labelCounts) }
         }
         sheet.show()
     }
 
-    private fun showEveryApp(all: List<CallerCandidate>) {
+    private fun showEveryApp(all: List<CallerCandidate>, labelCounts: Map<String, Int>) {
         val sheet = Sheet(this).title(R.string.launch_access_add)
-        addCandidates(sheet, CallerPicker.everything(all))
+        addCandidates(sheet, CallerPicker.everything(all), labelCounts)
         sheet.show()
     }
 
     /** One row per app: its name, what kind of app it is when that helps, and its package id only where two apps share a name. */
-    private fun addCandidates(sheet: Sheet, candidates: List<CallerCandidate>) {
-        val labelCounts = candidates.groupingBy { it.label }.eachCount()
+    private fun addCandidates(sheet: Sheet, candidates: List<CallerCandidate>, labelCounts: Map<String, Int>) {
         candidates.forEach { candidate ->
             val role = when (candidate.role) {
                 CallerCandidate.Role.FRONTEND -> getString(R.string.caller_role_frontend)
@@ -132,9 +174,12 @@ class CallerAccessSettingsActivity : EnginehostActivity() {
                 CallerCandidate.Role.BLOCKED_BY_DEFAULT -> getString(R.string.caller_role_blocked)
                 CallerCandidate.Role.APP -> null
             }
-            val detail = listOfNotNull(role, candidate.packageName.takeIf { labelCounts.getValue(candidate.label) > 1 })
+            val showPackage = labelCounts.getValue(candidate.label) > 1
+            val detail = listOfNotNull(role, candidate.packageName.takeIf { showPackage })
                 .joinToString(" · ").ifEmpty { null }
-            sheet.choice(candidate.label, detail) { offerChange(candidate.packageName, null) }
+            sheet.choice(candidate.label, detail) {
+                offerChange(candidate.packageName, null, showPackage)
+            }
         }
     }
 }

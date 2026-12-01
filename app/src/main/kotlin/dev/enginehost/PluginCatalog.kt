@@ -7,6 +7,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -221,14 +222,24 @@ class PluginCatalogCache(private val context: Context) {
             JSONArray().apply { plugins.forEach { put(it.toJson()) } },
         )
         etag?.let { root.put("etag", it) }
-        file(origin).writeText(root.toString())
-        synchronized(decoded) { decoded.remove(file(origin).path) }
+        val target = file(origin)
+        val pending = File.createTempFile("catalog-", ".tmp", directory)
+        try {
+            pending.writeText(root.toString())
+            synchronized(decoded) {
+                if (!pending.renameTo(target)) throw IOException("Could not replace the saved core catalog")
+                decoded.remove(target.path)
+                revision++
+            }
+        } finally {
+            pending.delete()
+        }
         // A stored catalog can change what droidtop may offer to install (EngineCores).
         EngineCores.reportChanged(context)
     }
 
     /** When a catalog was last stored, in ms since the epoch, 0 when none is. */
-    fun storedAtMs(): Long = directory.listFiles()?.maxOfOrNull { it.lastModified() } ?: 0L
+    fun storedAtMs(): Long = directory.listFiles()?.asSequence()?.filter { it.extension == "json" }?.maxOfOrNull { it.lastModified() } ?: 0L
 
     /** The validator stored with this origin's catalog, if it has one. */
     fun etag(origin: String): String? = runCatching {
@@ -244,14 +255,20 @@ class PluginCatalogCache(private val context: Context) {
      */
     fun load(origin: String): List<AvailablePlugin> {
         val file = file(origin)
-        val version = file.lastModified() to file.length()
-        val plugins = synchronized(decoded) { decoded[file.path]?.takeIf { it.first == version }?.second }
-            ?: runCatching {
+        val (version, readRevision, cached) = synchronized(decoded) {
+            val version = file.lastModified() to file.length()
+            Triple(version, revision, decoded[file.path]?.takeIf { it.first == version }?.second)
+        }
+        val plugins = cached ?: runCatching {
                 val array = JSONObject(file.readText()).getJSONArray("plugins")
                 // Entry by entry: one a newer rule refuses (a legacy-only build
                 // cached by an older Enginehost) leaves the others listed.
                 (0 until array.length()).mapNotNull { runCatching { availablePluginFromJson(array.getJSONObject(it), trust) }.getOrNull() }
-            }.getOrDefault(emptyList()).also { synchronized(decoded) { decoded[file.path] = version to it } }
+            }.onSuccess { plugins ->
+                synchronized(decoded) {
+                    if (readRevision == revision) decoded[file.path] = version to plugins
+                }
+            }.getOrDefault(emptyList())
         return plugins.takeIf { all ->
             all.all { trust.stillTrusted(it.origin, it.signer) }
         }.orEmpty()
@@ -261,8 +278,11 @@ class PluginCatalogCache(private val context: Context) {
 
     /** Forget every fetched catalog, so the next refresh starts from nothing. */
     fun clear() {
-        directory.listFiles()?.forEach { it.delete() }
-        synchronized(decoded) { decoded.clear() }
+        synchronized(decoded) {
+            directory.listFiles()?.forEach { it.delete() }
+            decoded.clear()
+            revision++
+        }
     }
 
     /** Whether a release refresh has ever stored a catalog for this origin, even an empty one. */
@@ -289,6 +309,8 @@ class PluginCatalogCache(private val context: Context) {
     private companion object {
         /** Verified catalogs by file path, with the file's (modified, length) they were read at. */
         val decoded = HashMap<String, Pair<Pair<Long, Long>, List<AvailablePlugin>>>()
+        // Guarded by decoded; a read that overlaps a write or clear may not repopulate it.
+        var revision = 0L
     }
 }
 

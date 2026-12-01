@@ -3,6 +3,10 @@ package dev.enginehost
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -23,6 +27,7 @@ import java.security.MessageDigest
 class TestingConfigStore(private val directory: File) {
     /** One pending testing configuration and when it was stored. */
     data class Pending(val config: JSONObject, val savedAt: Long)
+    class DraftChanged : IllegalStateException("The testing configuration changed. Open it again before making a choice.")
 
     fun get(gameFolder: File): Pending? {
         val stored = runCatching { JSONObject(file(gameFolder).readText()) }.getOrNull() ?: return null
@@ -31,17 +36,16 @@ class TestingConfigStore(private val directory: File) {
         return Pending(config, stored.optLong(SAVED_AT))
     }
 
-    fun set(gameFolder: File, config: JSONObject, now: Long = System.currentTimeMillis()) {
-        directory.mkdirs()
+    fun set(gameFolder: File, config: JSONObject, now: Long = System.currentTimeMillis()) = synchronized(writes) {
+        Files.createDirectories(directory.toPath())
         val stored = JSONObject().put(PATH, key(gameFolder)).put(SAVED_AT, now).put(CONFIG, JSONObject(config.toString()))
-        val target = file(gameFolder)
-        val temporary = File(directory, target.name + ".tmp")
-        temporary.writeText(stored.toString())
-        check(temporary.renameTo(target)) { "Could not store the testing configuration" }
+        replaceConfigText(file(gameFolder).toPath(), stored.toString())
     }
 
-    fun discard(gameFolder: File) {
-        file(gameFolder).delete()
+    fun discard(gameFolder: File, expected: Pending? = null) = synchronized(writes) {
+        if (expected != null) checkCurrent(get(gameFolder), expected)
+        Files.deleteIfExists(file(gameFolder).toPath())
+        Unit
     }
 
     /**
@@ -50,10 +54,20 @@ class TestingConfigStore(private val directory: File) {
      * never written into the game folder, and is then no longer pending. A
      * game folder's own enginehost.json still takes precedence.
      */
-    fun keep(gameFolder: File, configs: GameConfigStore) {
-        val pending = checkNotNull(get(gameFolder)) { "No testing configuration is pending for this game" }
-        configs.set(gameFolder, pending.config)
-        discard(gameFolder)
+    fun keep(gameFolder: File, configs: GameConfigStore, expected: Pending? = null): Result<Unit> =
+        synchronized(writes) {
+            val pending = get(gameFolder)
+            checkCurrent(pending, expected)
+            checkNotNull(pending) { "No testing configuration is pending for this game" }
+            configs.set(gameFolder, pending.config)
+            runCatching { discard(gameFolder) }
+        }
+
+    private fun checkCurrent(current: Pending?, expected: Pending?) {
+        if (expected == null) return
+        if (current == null || current.savedAt != expected.savedAt || current.config.toString() != expected.config.toString()) {
+            throw DraftChanged()
+        }
     }
 
     private fun key(gameFolder: File): String = runCatching { gameFolder.canonicalPath }.getOrDefault(gameFolder.absolutePath)
@@ -64,6 +78,7 @@ class TestingConfigStore(private val directory: File) {
     }
 
     companion object {
+        private val writes = Any()
         private const val PATH = "path"
         private const val SAVED_AT = "savedAt"
         private const val CONFIG = "config"
@@ -80,10 +95,33 @@ class TestingConfigStore(private val directory: File) {
  * could not read.
  */
 object FolderConfigFile {
-    fun write(gameFolder: File, document: JSONObject) {
+    fun readExisting(gameFolder: File): ByteArray? {
+        val target = File(gameFolder, CONFIG_FILE_NAME).toPath()
+        if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) return null
+        require(Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            "$CONFIG_FILE_NAME must be a regular file"
+        }
+        return Files.readAllBytes(target)
+    }
+
+    @Synchronized
+    fun write(gameFolder: File, document: JSONObject, expected: ByteArray?) {
         EngineConfigReader.parseDocument(document.toString())
-        val configFile = File(gameFolder, CONFIG_FILE_NAME)
-        require(!configFile.exists() || configFile.isFile) { "$CONFIG_FILE_NAME is not a file" }
-        configFile.writeText(document.toString(2) + "\n")
+        replaceConfigText(File(gameFolder, CONFIG_FILE_NAME).toPath(), document.toString(2) + "\n") {
+            check(readExisting(gameFolder).contentEquals(expected)) {
+                "The game folder’s setup changed. Open Save again to review the replacement."
+            }
+        }
+    }
+}
+
+private fun replaceConfigText(target: Path, text: String, beforeReplace: () -> Unit = {}) {
+    val staged = Files.createTempFile(target.parent, ".enginehost-config-", ".tmp")
+    try {
+        staged.toFile().writeText(text)
+        beforeReplace()
+        Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        runCatching { Files.deleteIfExists(staged) }
     }
 }

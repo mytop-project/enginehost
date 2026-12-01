@@ -224,35 +224,96 @@ class RuntimeControllerRouter(
 
     /** Fixed for the session: the set is the scope's, and the scope is the game's. */
     private val actions = bindings.actions()
+    private data class HeldInput(val binding: ControllerBinding, val descriptor: String)
+    private val held = mutableMapOf<Pair<ControllerAction, Int>, HeldInput>()
+    // A physical key can remain down after its mapped actions are released.
+    private val mappedKeys = mutableSetOf<Pair<Int, Int>>()
 
     fun key(event: KeyEvent): Boolean {
-        if (bindings.isBypassed() || !event.isControllerInput()) return false
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
+        val key = event.deviceId to event.keyCode
+        val continuingPress = event.action == KeyEvent.ACTION_UP || event.repeatCount > 0
+        val mappedPress = when {
+            event.action == KeyEvent.ACTION_UP -> mappedKeys.remove(key)
+            continuingPress -> key in mappedKeys
+            else -> {
+                mappedKeys.remove(key)
+                false
+            }
+        }
+        if (!mappedPress && !event.isControllerInput()) return false
+        if (bindings.isBypassed()) {
+            releaseHeld()
+            return mappedPress
+        }
+        releaseChangedBindings(event.eventTime)
+        if (continuingPress && !mappedPress) return false
         val value = if (event.action == KeyEvent.ACTION_UP) 0f else 1f
-        return actions.asSequence()
-            .filter { (bindings.get(it) as? ControllerBinding.Key)?.keyCode == event.keyCode }
-            .map { dispatch(it.id, value, event.deviceId, event.eventTime) }
+        val consumed = actions.asSequence()
+            .mapNotNull { action ->
+                val binding = bindings.get(action) as? ControllerBinding.Key ?: return@mapNotNull null
+                if (binding.keyCode != event.keyCode) return@mapNotNull null
+                if (continuingPress && (action to event.deviceId) !in held) return@mapNotNull null
+                dispatch(action, binding, value, event.deviceId, event.eventTime)
+            }
             .fold(false) { consumed, current -> consumed || current }
+        if (!continuingPress && consumed) mappedKeys.add(key)
+        return mappedPress || consumed
     }
 
     fun motion(event: MotionEvent): Boolean {
-        if (bindings.isBypassed() || !event.isControllerInput()) return false
+        if (!event.isControllerInput()) return false
+        if (bindings.isBypassed()) {
+            releaseHeld()
+            return false
+        }
+        releaseChangedBindings(event.eventTime)
         return actions.asSequence().mapNotNull { action ->
             val binding = bindings.get(action) as? ControllerBinding.Axis ?: return@mapNotNull null
+            if (!event.canReadControllerAxis(binding.axis)) return@mapNotNull null
             val raw = event.getAxisValue(binding.axis)
+            val centered = if (raw.isFinite() && abs(raw) >= DEAD_ZONE) raw else 0f
             val value = when (binding.direction) {
-                -1 -> (-raw).coerceAtLeast(0f)
-                1 -> raw.coerceAtLeast(0f)
-                else -> if (abs(raw) < DEAD_ZONE) 0f else raw
+                -1 -> if (centered < 0f) -centered else 0f
+                1 -> centered.coerceAtLeast(0f)
+                else -> centered
             }
-            dispatch(action.id, value, event.deviceId, event.eventTime)
+            dispatch(action, binding, value, event.deviceId, event.eventTime)
         }.fold(false) { consumed, current -> consumed || current }
     }
 
-    private fun dispatch(action: String, value: Float, deviceId: Int, time: Long): Boolean {
-        val descriptor = InputDevice.getDevice(deviceId)?.descriptor.orEmpty()
-        return runCatching {
-            plugin()?.onControllerEvent(EngineControllerEvent(action, value, deviceId, descriptor, time)) == true
+    private fun dispatch(
+        action: ControllerAction, binding: ControllerBinding, value: Float, deviceId: Int, time: Long,
+    ): Boolean {
+        val key = action to deviceId
+        val descriptor = held[key]?.descriptor ?: InputDevice.getDevice(deviceId)?.descriptor.orEmpty()
+        val consumed = runCatching {
+            plugin()?.onControllerEvent(EngineControllerEvent(action.id, value, deviceId, descriptor, time)) == true
         }.getOrDefault(false)
+        if (value == 0f) held.remove(key)
+        else if (consumed) held[key] = HeldInput(binding, descriptor)
+        return consumed
+    }
+
+    private fun releaseChangedBindings(time: Long) {
+        held.toList().forEach { (key, input) ->
+            val (action, deviceId) = key
+            if (bindings.get(action) != input.binding) dispatch(action, input.binding, 0f, deviceId, time)
+        }
+    }
+
+    internal fun releaseHeld(deviceId: Int? = null) {
+        if (held.isEmpty()) return
+        val time = android.os.SystemClock.uptimeMillis()
+        held.toList().forEach { (key, input) ->
+            val (action, heldDevice) = key
+            if (deviceId == null || deviceId == heldDevice) dispatch(action, input.binding, 0f, heldDevice, time)
+        }
+    }
+
+    internal fun forgetDevice(deviceId: Int) {
+        releaseHeld(deviceId)
+        mappedKeys.removeAll { (device, _) -> device == deviceId }
     }
 
     companion object { private const val DEAD_ZONE = 0.18f }
@@ -269,6 +330,10 @@ internal fun KeyEvent.isControllerInput(): Boolean =
                 (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         } == true
 
-internal fun MotionEvent.isControllerInput(): Boolean =
-    (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-        (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+internal fun MotionEvent.isControllerInput(): Boolean = actionMasked == MotionEvent.ACTION_MOVE &&
+    (isFromSource(InputDevice.SOURCE_JOYSTICK) || isFromSource(InputDevice.SOURCE_GAMEPAD) ||
+        isFromSource(InputDevice.SOURCE_DPAD))
+
+internal fun MotionEvent.canReadControllerAxis(axis: Int): Boolean =
+    isFromSource(InputDevice.SOURCE_JOYSTICK) || isFromSource(InputDevice.SOURCE_GAMEPAD) ||
+        axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y

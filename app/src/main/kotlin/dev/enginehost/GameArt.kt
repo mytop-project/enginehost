@@ -41,6 +41,8 @@ object GameArt {
 
     /** Games with no picture, so a row does not look again on every bind. */
     private val none = LruCache<String, Boolean>(4096)
+    private val cacheLock = Any()
+    private var artRevision = 0L
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "enginehost-art").apply { isDaemon = true } }
 
@@ -71,41 +73,53 @@ object GameArt {
             // A fast scroll queues a job per row passed; a view that shows another game by the time
             // its job runs needs nothing read for this one (mytop-project/tracker#768).
             if (view.tag != key) return@execute
+            val revision = synchronized(cacheLock) { artRevision }
             val thumb = runCatching { thumbnail(context, row) }.getOrNull()
-            if (thumb == null) {
-                none.put(key, true)
-                return@execute
+            synchronized(cacheLock) {
+                if (revision != artRevision) return@execute
+                if (thumb == null) none.put(key, true) else memory.put(key, thumb)
             }
-            memory.put(key, thumb)
-            view.post { if (view.tag == key) view.setImageBitmap(thumb) }
+            if (thumb != null) view.post {
+                if (view.tag == key && synchronized(cacheLock) { revision == artRevision }) {
+                    view.setImageBitmap(thumb)
+                }
+            }
         }
     }
 
     /** Keeps [uri]'s picture as [gameFolder]'s, scaled down; reads and writes files, so off the main thread. */
     fun choose(context: Context, gameFolder: File, uri: Uri) {
-        val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
-            val bytes = input.readBytes()
-            decodeScaled(bytes, CHOSEN_PX)
+        val bitmap = decodeScaled(CHOSEN_PX) { options ->
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         } ?: throw IllegalArgumentException("That file is not a picture")
         val target = chosenFile(context, gameFolder)
-        target.parentFile?.mkdirs()
-        val partial = File(target.path + ".partial")
-        partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (!partial.renameTo(target)) throw IllegalStateException("Could not keep the picture")
+        val directory = requireNotNull(target.parentFile)
+        directory.mkdirs()
+        val partial = File.createTempFile("art-", ".partial", directory)
+        try {
+            val written = partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!written || !partial.renameTo(target)) throw java.io.IOException("Could not keep the picture")
+        } finally {
+            partial.delete()
+        }
         forget(gameFolder)
     }
 
     /** Drops [gameFolder]'s chosen picture; its own icon is used again. */
     fun clearChosen(context: Context, gameFolder: File) {
-        chosenFile(context, gameFolder).delete()
+        val chosen = chosenFile(context, gameFolder)
+        if (!chosen.delete() && chosen.exists()) throw java.io.IOException("Could not remove the chosen picture")
         forget(gameFolder)
     }
 
     fun hasChosen(context: Context, gameFolder: File): Boolean = chosenFile(context, gameFolder).isFile
 
     private fun forget(gameFolder: File) {
-        memory.remove(gameFolder.path)
-        none.remove(gameFolder.path)
+        synchronized(cacheLock) {
+            artRevision++
+            memory.remove(gameFolder.path)
+            none.remove(gameFolder.path)
+        }
     }
 
     private fun thumbnail(context: Context, row: GameRow): Bitmap? {
@@ -168,14 +182,16 @@ object GameArt {
         return MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
     }
 
-    private fun decodeScaled(bytes: ByteArray, edge: Int): Bitmap? {
+    private fun decodeScaled(bytes: ByteArray, edge: Int): Bitmap? =
+        decodeScaled(edge) { options -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }
+
+    private fun decodeScaled(edge: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        decode(bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= edge) sample *= 2
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return null
+        val decoded = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         return scale(decoded, edge)
     }
 

@@ -4,7 +4,8 @@ import android.content.Context
 import android.os.Environment
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
 
 /**
  * Where saves go. One shared root is the default for every engine, and an
@@ -103,6 +104,13 @@ class SaveLocationStore(context: Context) {
         val canonical = folder.canonicalFile
         require(canonical.isDirectory || canonical.mkdirs()) { "Could not create the selected folder" }
         require(canonical.canWrite()) { "The selected folder is not writable" }
+        val ordinary = File(canonical, "saves").canonicalFile
+        val synced = syncedRootIn(canonical).canonicalFile
+        require(!ordinary.toPath().startsWith(synced.toPath()) && !synced.toPath().startsWith(ordinary.toPath())) {
+            "The ordinary and synced save folders overlap. Choose a different save root."
+        }
+        ensureUsable(ordinary)
+        ensureUsable(synced)
         return canonical
     }
 
@@ -122,7 +130,7 @@ class SaveLocationStore(context: Context) {
     fun migrate(source: File, destination: File = saveRoot(), onFile: (Int) -> Unit = {}): MigrationResult =
         moveSaves(source, destination, onFile)
 
-    data class MigrationResult(val copied: Int, val conflicts: Int, val failures: Int)
+    data class MigrationResult(val copied: Int, val conflicts: Int, val failures: Int, val alreadyPresent: Int = 0)
 
     companion object {
         private const val KEY_ROOT = "root"
@@ -142,42 +150,79 @@ class SaveLocationStore(context: Context) {
         fun moveSaves(source: File, destination: File, onFile: (Int) -> Unit = {}): MigrationResult {
             val from = source.canonicalFile
             val to = destination.canonicalFile
-            if (!from.exists() || from == to) return MigrationResult(0, 0, 0)
-            require(!to.toPath().startsWith(from.toPath())) { "The destination cannot be inside the source" }
+            require(from.isDirectory) { "The original save folder is no longer available." }
+            if (from == to) return MigrationResult(0, 0, 0)
+            require(!to.toPath().startsWith(from.toPath()) && !from.toPath().startsWith(to.toPath())) {
+                "The original and destination save folders overlap. Choose a separate folder to move these saves."
+            }
 
             var copied = 0
             var conflicts = 0
             var failures = 0
-            from.walkBottomUp().forEach { item ->
+            var alreadyPresent = 0
+            var filesProcessed = 0
+            val directories = mutableListOf<File>()
+            val unreadable = mutableSetOf<File>()
+            from.walkBottomUp().onEnter { directory ->
+                if (Files.isSymbolicLink(directory.toPath())) {
+                    failures++
+                    false
+                } else true
+            }.onFail { directory, _ ->
+                unreadable += directory
+                failures++
+            }.forEach { item ->
+                if (item in unreadable) return@forEach
+                if (Files.isSymbolicLink(item.toPath())) {
+                    failures++
+                    return@forEach
+                }
                 val relative = item.relativeTo(from)
                 val target = File(to, relative.path)
+                if (runCatching { target.canonicalFile != target }.getOrDefault(true)) {
+                    failures++
+                    return@forEach
+                }
                 if (item.isDirectory) {
-                    if (!target.exists() && !target.mkdirs()) failures++
+                    when {
+                        target.isDirectory || target.mkdirs() || target.isDirectory -> directories += item
+                        target.exists() -> conflicts++
+                        else -> failures++
+                    }
                 } else {
-                    onFile(copied + conflicts + failures)
+                    onFile(filesProcessed++)
                     try {
                         target.parentFile?.mkdirs()
                         if (target.exists()) {
-                            if (sameContents(item, target)) item.delete() else conflicts++
+                            if (!target.isFile || !sameContents(item, target)) conflicts++
+                            else if (item.delete()) alreadyPresent++ else failures++
                         } else {
-                            FileInputStream(item).use { input ->
-                                FileOutputStream(target).use { output -> input.copyTo(output) }
-                            }
-                            if (sameContents(item, target)) {
-                                copied++
-                                item.delete()
-                            } else {
-                                target.delete()
-                                failures++
+                            val partial = File.createTempFile(".enginehost-move-", ".part", target.parentFile)
+                            try {
+                                item.inputStream().use { input -> partial.outputStream().use { output -> input.copyTo(output) } }
+                                if (sameContents(item, partial)) {
+                                    Files.move(partial.toPath(), target.toPath())
+                                    when {
+                                        !sameContents(item, target) -> conflicts++
+                                        item.delete() -> copied++
+                                        else -> failures++
+                                    }
+                                } else {
+                                    failures++
+                                }
+                            } finally {
+                                partial.delete()
                             }
                         }
+                    } catch (_: FileAlreadyExistsException) {
+                        conflicts++
                     } catch (_: Exception) {
                         failures++
                     }
                 }
             }
-            from.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
-            return MigrationResult(copied, conflicts, failures)
+            directories.forEach { it.delete() }
+            return MigrationResult(copied, conflicts, failures, alreadyPresent)
         }
 
         /**
@@ -204,10 +249,10 @@ class SaveLocationStore(context: Context) {
             val path = runCatching { gameFolder.canonicalPath }.getOrDefault(gameFolder.absolutePath)
             val digest = java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray())
                 .take(4).joinToString("") { "%02x".format(it) }
-            return File(File(root, SYNCED_SAVES), SaveFolders.sanitize(gameFolder.name) + "-" + digest)
+            return File(syncedRootIn(root), SaveFolders.sanitize(gameFolder.name) + "-" + digest)
         }
 
-        private const val SYNCED_SAVES = "synced-saves"
+        internal fun syncedRootIn(root: File): File = File(root, "synced-saves")
 
         /** The folder [saveFolderFor] makes usable beneath [root], only located: nothing is created. */
         fun locateSaveFolder(root: File, config: EngineConfig): File {
@@ -262,20 +307,31 @@ class EarlierSaves(val from: File, val to: File, val missing: List<String>) {
         missing.forEach { path ->
             val source = File(from, path)
             val target = File(to, path)
-            val partial = File(target.parentFile, ".${target.name}.enginehost-copy")
             val done = runCatching {
                 if (target.exists()) return@runCatching false
-                target.parentFile?.mkdirs()
-                source.inputStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
-                sameContents(source, partial) && !target.exists() && partial.renameTo(target)
+                val parent = requireNotNull(target.parentFile)
+                parent.mkdirs()
+                val partial = File.createTempFile(".enginehost-copy-", ".part", parent)
+                try {
+                    source.inputStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
+                    if (!sameContents(source, partial)) return@runCatching false
+                    synchronized(copyPlacementLock) {
+                        if (target.exists()) return@synchronized false
+                        Files.move(partial.toPath(), target.toPath())
+                        true
+                    }
+                } finally {
+                    partial.delete()
+                }
             }.getOrDefault(false)
-            partial.delete()
             if (done) copied++ else if (!target.exists()) failed++
         }
         return Copied(copied, failed)
     }
 
     companion object {
+        private val copyPlacementLock = Any()
+
         fun find(from: File, to: File): EarlierSaves? {
             val missing = from.walkTopDown().filter { it.isFile }
                 .map { it.relativeTo(from).invariantSeparatorsPath }

@@ -12,9 +12,9 @@ import java.io.File
  * page in a pane beside its list instead of opening this.
  */
 class GameActivity : EnginehostActivity() {
-    /** Play. */
+    /** Play when available, otherwise the game's setup. */
     override fun primaryAction(): View? =
-        findViewById(R.id.playButton)
+        page?.focusTarget()
 
     private var page: GamePage? = null
 

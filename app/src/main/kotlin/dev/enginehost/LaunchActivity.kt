@@ -1,5 +1,6 @@
 package dev.enginehost
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -50,9 +51,11 @@ class LaunchActivity : EnginehostActivity() {
 
     private lateinit var gameFolder: File
     private var runtimeStarted = false
+    private var restartPending = false
     /** Set once the runtime has covered this screen: the engine drew, and a later exit is the game ending or dying. */
     private var runtimeCovered = false
-    private var lastCrash: CrashWatch.Crash? = null
+    private data class CrashReportDetails(val reason: String, val trace: String)
+    private var lastCrash: CrashReportDetails? = null
 
     /** When the runtime in progress was started, for the game's play history; 0 when none is. */
     private var sessionStartedAt = 0L
@@ -68,6 +71,8 @@ class LaunchActivity : EnginehostActivity() {
         gameFolder = File(path)
         runtimeCovered = savedInstanceState?.getBoolean(STATE_COVERED) ?: false
         runtimeStarted = savedInstanceState?.getBoolean(STATE_STARTED) ?: false
+        restartPending = savedInstanceState?.getBoolean(STATE_RESTART_PENDING) ?: false
+        restartArguments = savedInstanceState?.getStringArray(STATE_RESTART_ARGUMENTS)
         // A recreated launch floor still belongs to the runtime it started. The main process's in-memory
         // registry may be empty after restoration, but must not replace a newer game's registration.
         RunningGame.restore(gameFolder, runtimeStarted)
@@ -77,12 +82,21 @@ class LaunchActivity : EnginehostActivity() {
         setContentView(R.layout.activity_launch)
         findViewById<Button>(R.id.cancelButton).setOnClickListener { cancel() }
         findViewById<Button>(R.id.retryButton).setOnClickListener {
-            val fix = failureFix
+            val failed = failure ?: return@setOnClickListener
+            val fix = failed.fix
             if (fix == null) {
                 launch()
-            } else {
+                return@setOnClickListener
+            }
+            try {
                 startActivity(fix)
                 finish()
+            } catch (error: RuntimeException) {
+                if (error !is ActivityNotFoundException && error !is SecurityException) throw error
+                showFailure(
+                    getString(R.string.launch_recovery_unavailable, failed.message),
+                    retry = failed.retry,
+                )
             }
         }
         findViewById<Button>(R.id.reportButton).setOnClickListener { report() }
@@ -94,21 +108,41 @@ class LaunchActivity : EnginehostActivity() {
                 override fun handleOnBackPressed() = cancel()
             },
         )
-        // Recreated with no runtime started (planning was under way, or a
-        // failure or a question was showing), nothing would carry the screen
-        // past "Starting…": the old planning result went to the screen that
-        // was destroyed. It plans again (review, 2026-10-16). With a runtime
-        // started, this screen waits for its result as before.
-        if (savedInstanceState == null || !runtimeStarted) launch() else showTitle(null)
+        val previousFailure = savedInstanceState?.getBundle(STATE_FAILURE)
+        // Restore an actionable failure before considering another launch.
+        // An interrupted planning pass can still be run again.
+        when {
+            restartPending -> {
+                showStarting()
+                launchWhenRuntimeGone(attempt = 1)
+            }
+            previousFailure != null && !runtimeStarted -> restoreFailure(previousFailure)
+            !runtimeStarted -> launch()
+            else -> showTitle(null)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_COVERED, runtimeCovered)
         outState.putBoolean(STATE_STARTED, runtimeStarted)
+        outState.putBoolean(STATE_RESTART_PENDING, restartPending)
+        outState.putStringArray(STATE_RESTART_ARGUMENTS, restartArguments)
         outState.putLong(STATE_SESSION_AT, sessionStartedAt)
         outState.putString(STATE_SAVES_IN, savesIn)
         outState.putString(STATE_SAVE_ROOT_REFUSED, saveRootRefused)
+        failure?.let { failed ->
+            outState.putBundle(STATE_FAILURE, Bundle().apply {
+                putString("message", failed.message)
+                putBoolean("retry", failed.retry)
+                putParcelable("fix", failed.fix)
+                putInt("fixLabel", failed.fixLabel)
+                lastCrash?.let { crash ->
+                    putString("crashReason", crash.reason)
+                    putString("crashTrace", crash.trace.take(MAX_SAVED_CRASH_TRACE))
+                }
+            })
+        }
     }
 
     /** Earlier saves were offered on this screen and answered; a retry or restart does not ask again. */
@@ -189,6 +223,9 @@ class LaunchActivity : EnginehostActivity() {
     private fun planAndStart(waitedForRuntime: Boolean) {
         if (planning) return
         planning = true
+        // A retry can fail during planning, before it ever enters a new runtime.
+        runtimeCovered = false
+        lastCrash = null
         showStarting()
         val inlineJson = intent.getStringExtra(EXTRA_CONFIG)
         val autoInstall = intent.getBooleanExtra(EXTRA_AUTOINSTALL, false)
@@ -201,13 +238,15 @@ class LaunchActivity : EnginehostActivity() {
                 DroidtopSaves.withDroidtopSaveRoot(this, gameFolder, inlineJson, intent.getStringExtra(EXTRA_CALLER_KEY))
             }.getOrDefault(inlineJson)
             val asked = SystemClock.elapsedRealtime()
-            val plan = runCatching { GameRunner.plan(this, gameFolder, withSaves, autoInstall, testing) }
-                .getOrElse { GameRunner.Plan.Failure(ErrorText.of(this, it, R.string.launch_plan_failed), retry = true) }
+            val plan = GameRunner.plan(this, gameFolder, withSaves, autoInstall, testing)
             // Which half of the wait between Play and the plan is slow, on the device that has it
             // (23 s for a wrapped game on a card, mytop-project/tracker#636): droidtop's save folder, or
             // the plan itself (detection lists the folder four levels deep, plugins resolve).
             HostEvents.record(this, "planned in ${SystemClock.elapsedRealtime() - asked} ms after ${asked - started} ms asking droidtop for saves")
             plan
+        }, failed = { error ->
+            planning = false
+            applyPlan(GameRunner.Plan.Failure(ErrorText.of(this, error, R.string.launch_plan_failed), retry = true), waitedForRuntime)
         }) { plan ->
             planning = false
             applyPlan(plan, waitedForRuntime)
@@ -366,20 +405,22 @@ class LaunchActivity : EnginehostActivity() {
     }
 
     private fun enterRuntime(plan: GameRunner.Plan.Runtime) {
-        runtimeCovered = false
-        lastCrash = null
+        if (RuntimeProcess.alive(this)) {
+            showFailure(getString(R.string.launch_runtime_still_stopping), retry = true)
+            return
+        }
         savesIn = plan.savesIn?.absolutePath
         saveRootRefused = plan.saveRootRefused
-        // Only the run that follows a restart request carries its
-        // arguments; a retry or a later launch starts clean.
+        // Consume restart arguments only when Android accepts the start.
         restartArguments?.let { plan.intent.putExtra(RuntimeActivity.EXTRA_RESTART_ARGUMENTS, it) }
-        restartArguments = null
         runCatching { startActivityForResult(plan.intent, REQUEST_RUNTIME) }
             .onFailure {
                 Log.e(TAG, "Failed to enter the Enginehost runtime", it)
                 showFailure(getString(R.string.launch_runtime_failed), retry = true)
                 return
             }
+        restartArguments = null
+        restartPending = false
         runtimeStarted = true
         sessionStartedAt = System.currentTimeMillis()
         HostEvents.record(this, "runtime started")
@@ -413,16 +454,20 @@ class LaunchActivity : EnginehostActivity() {
                 ),
             )
             .choice(R.string.earlier_saves_copy) {
-                Async.load(this, work = { saves.copy() }) { result ->
-                    val message = if (result.failed == 0) {
-                        resources.getQuantityString(R.plurals.earlier_saves_copied, result.copied, result.copied)
-                    } else {
-                        resources.getQuantityString(
+                Async.load(this, work = { saves.copy() }, failed = { error ->
+                    Log.w(TAG, "Copying earlier saves failed", error)
+                    showFailure(getString(R.string.earlier_saves_copy_failed), retry = true)
+                }) { result ->
+                    if (result.failed > 0) {
+                        val message = resources.getQuantityString(
                             R.plurals.earlier_saves_failed, result.failed, result.failed, saves.from.absolutePath,
                         )
+                        showFailure(message, retry = true)
+                    } else {
+                        val message = resources.getQuantityString(R.plurals.earlier_saves_copied, result.copied, result.copied)
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                        answered()
                     }
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                    answered()
                 }
             }
             .choice(R.string.earlier_saves_not_now) { answered() }
@@ -463,22 +508,37 @@ class LaunchActivity : EnginehostActivity() {
     }
 
     private fun showStarting() {
+        failure = null
+        val retry = findViewById<View>(R.id.retryButton)
+        val report = findViewById<View>(R.id.reportButton)
+        val cancel = findViewById<Button>(R.id.cancelButton)
+        if (retry.hasFocus() || report.hasFocus()) cancel.requestFocus()
         findViewById<TextView>(R.id.launchStatus).apply {
             setText(R.string.launch_starting)
             setTextColor(getColor(R.color.eh_text_secondary))
         }
-        findViewById<View>(R.id.retryButton).visibility = View.GONE
-        findViewById<View>(R.id.reportButton).visibility = View.GONE
-        findViewById<Button>(R.id.cancelButton).setText(R.string.cancel)
+        retry.visibility = View.GONE
+        report.visibility = View.GONE
+        cancel.setText(R.string.cancel)
     }
 
-    /** What fixes the failure showing, in place of Try again ([GameRunner.Plan.Failure.fix]). */
-    private var failureFix: Intent? = null
+    private data class LaunchFailure(val message: String, val retry: Boolean, val fix: Intent?, val fixLabel: Int)
+    private var failure: LaunchFailure? = null
+
+    @Suppress("DEPRECATION")
+    private fun restoreFailure(state: Bundle) {
+        val message = state.getString("message") ?: return launch()
+        lastCrash = state.getString("crashReason")?.let { reason ->
+            CrashReportDetails(reason, state.getString("crashTrace").orEmpty())
+        }
+        showFailure(message, state.getBoolean("retry"), state.getParcelable<Intent>("fix"), state.getInt("fixLabel"))
+    }
 
     /** The game is not running and the person is owed a sentence about why. */
     private fun showFailure(message: String, retry: Boolean, fix: Intent? = null, fixLabel: Int = 0) {
         runtimeStarted = false
-        failureFix = fix
+        restartPending = false
+        failure = LaunchFailure(message, retry, fix, fixLabel)
         findViewById<Button>(R.id.retryButton).setText(if (fix != null) fixLabel else R.string.launch_retry)
         findViewById<TextView>(R.id.launchStatus).apply {
             text = message
@@ -492,7 +552,13 @@ class LaunchActivity : EnginehostActivity() {
     }
 
     private fun report() {
-        startActivity(ProblemReportActivity.intent(this, gameFolder, lastCrash?.reason, lastCrash?.trace, beforeStart = !runtimeCovered))
+        startActivity(
+            ProblemReportActivity.intent(
+                this, gameFolder, lastCrash?.reason, lastCrash?.trace,
+                beforeStart = !runtimeCovered,
+                launchFailure = findViewById<TextView>(R.id.launchStatus).text.toString(),
+            ),
+        )
     }
 
     /**
@@ -534,6 +600,8 @@ class LaunchActivity : EnginehostActivity() {
             // exit and not a crash: plan the launch again, from this same
             // intent, once the old runtime process has gone.
             restartArguments = data?.getStringArrayExtra(RuntimeActivity.EXTRA_RESTART_ARGUMENTS)
+            restartPending = true
+            runtimeStarted = false
             HostEvents.record(this, "runtime ended: the engine asked to restart")
             showStarting()
             launchWhenRuntimeGone()
@@ -614,7 +682,7 @@ class LaunchActivity : EnginehostActivity() {
         when {
             crash != null -> {
                 HostEvents.record(this, (if (crash.byAndroid) "runtime ended: stopped by Android: " else "runtime ended: crashed: ") + crash.reason)
-                lastCrash = crash
+                lastCrash = CrashReportDetails(crash.reason, crash.trace)
                 showFailure(CrashWatch.sentence(this, crash), retry = true)
             }
             runtimeCovered -> {
@@ -649,7 +717,11 @@ class LaunchActivity : EnginehostActivity() {
             handler.postDelayed({ if (!isDestroyed && !isFinishing) launchWhenRuntimeGone(attempt + 1) }, EXIT_RECORD_DELAY_MS)
             return
         }
-        if (alive) Log.w(TAG, "The runtime process outlived the game it was running; launching anyway")
+        if (alive) {
+            HostEvents.record(this, "runtime shutdown timed out before launch")
+            showFailure(getString(R.string.launch_runtime_still_stopping), retry = true)
+            return
+        }
         launch(waitedForRuntime = true)
     }
 
@@ -682,6 +754,10 @@ class LaunchActivity : EnginehostActivity() {
         private const val EXIT_RECORD_MAX_ATTEMPTS = 15
         private const val STATE_COVERED = "covered"
         private const val STATE_STARTED = "started"
+        private const val STATE_FAILURE = "launchFailure"
+        private const val MAX_SAVED_CRASH_TRACE = 8192
+        private const val STATE_RESTART_PENDING = "restartPending"
+        private const val STATE_RESTART_ARGUMENTS = "restartArguments"
         private const val STATE_SAVES_IN = "savesIn"
         private const val STATE_SAVE_ROOT_REFUSED = "saveRootRefused"
         private const val GAME_ENDED_EXITED = EnginehostIntents.REASON_EXITED

@@ -24,6 +24,7 @@ internal class LibraryDb private constructor(private val appContext: Context) :
     override fun onConfigure(db: SQLiteDatabase) {
         // Readers (the list) must not wait for a scan's batches to commit.
         db.enableWriteAheadLogging()
+        db.setForeignKeyConstraintsEnabled(true)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -71,6 +72,7 @@ internal class LibraryDb private constructor(private val appContext: Context) :
         db.execSQL(OVERRIDES_TABLE)
         db.execSQL("CREATE TABLE scan_negatives (path TEXT PRIMARY KEY NOT NULL, sig INTEGER NOT NULL, seen_run INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE scan_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, root TEXT NOT NULL, started INTEGER NOT NULL, finished INTEGER, complete INTEGER NOT NULL DEFAULT 0)")
+        createPlaylistTables(db)
         importLegacyList(db)
     }
 
@@ -89,6 +91,28 @@ internal class LibraryDb private constructor(private val appContext: Context) :
         // used to screen a folder's top level before detecting, and missed a game one wrapper folder
         // down that Play ran (mytop-project/tracker#550, 2026-10-24).
         if (oldVersion < 5) db.execSQL("UPDATE games SET classified = 0 WHERE added = 1 AND engine IS NULL")
+        if (oldVersion < 6) createPlaylistTables(db)
+    }
+
+    private fun createPlaylistTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE playlists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL CHECK (length(trim(name)) > 0)
+            )
+            """.trimIndent(),
+        )
+        // Keep path membership if the library removes a game or a drive is disconnected.
+        db.execSQL(
+            """
+            CREATE TABLE playlist_games (
+                playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                path TEXT NOT NULL,
+                PRIMARY KEY (playlist_id, path)
+            )
+            """.trimIndent(),
+        )
     }
 
     /** The earlier library was a JSON list of paths, newest first, in preferences. */
@@ -115,7 +139,7 @@ internal class LibraryDb private constructor(private val appContext: Context) :
 
     companion object {
         private const val NAME = "game-library.db"
-        private const val VERSION = 5
+        private const val VERSION = 6
 
         /** One JSON object per game, keyed by its path: config keys the person set for this game, layered over the folder's file. */
         private const val OVERRIDES_TABLE = "CREATE TABLE IF NOT EXISTS game_overrides (path TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL)"
@@ -140,6 +164,72 @@ internal class LibraryDb private constructor(private val appContext: Context) :
  */
 class GameLibraryStore(context: Context) : ScanStore {
     private val helper = LibraryDb.get(context)
+
+    data class Playlist(val id: Long, val name: String)
+    data class PlaylistGame(val path: String, val name: String?)
+
+    fun playlists(): List<Playlist> = buildList {
+        helper.readableDatabase.rawQuery("SELECT id, name FROM playlists ORDER BY name COLLATE NOCASE, id", null)
+            .use { cursor ->
+                while (cursor.moveToNext()) add(Playlist(cursor.getLong(0), cursor.getString(1)))
+            }
+    }
+
+    fun createPlaylist(name: String) {
+        val values = ContentValues().apply { put("name", name) }
+        helper.writableDatabase.insertOrThrow("playlists", null, values)
+    }
+
+    fun renamePlaylist(id: Long, name: String) {
+        val values = ContentValues().apply { put("name", name) }
+        helper.writableDatabase.update("playlists", values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deletePlaylist(id: Long) {
+        helper.writableDatabase.delete("playlists", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun addPlaylistGame(id: Long, game: File) {
+        val db = helper.writableDatabase
+        val path = runCatching { game.canonicalPath }.getOrDefault(game.absolutePath)
+        db.execSQL(
+            "INSERT OR IGNORE INTO playlist_games (playlist_id, path) " +
+                "VALUES (?, COALESCE((SELECT path FROM games WHERE path IN (?, ?) AND added = 1 " +
+                "ORDER BY path = ? DESC LIMIT 1), ?))",
+            arrayOf(id, path, game.absolutePath, path, path),
+        )
+    }
+
+    fun playlistGames(id: Long, offset: Int, limit: Int): List<PlaylistGame> = buildList {
+        helper.readableDatabase.rawQuery(
+            "SELECT pg.path, g.name FROM playlist_games pg LEFT JOIN games g ON g.path = pg.path " +
+                "WHERE pg.playlist_id = ? ORDER BY pg.path LIMIT ? OFFSET ?",
+            arrayOf(id.toString(), limit.toString(), offset.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) add(PlaylistGame(cursor.getString(0), cursor.getString(1)))
+        }
+    }
+
+    fun removePlaylistGame(id: Long, path: String) {
+        helper.writableDatabase.delete("playlist_games", "playlist_id = ? AND path = ?", arrayOf(id.toString(), path))
+    }
+
+    fun playlistShelves(limit: Int): List<Pair<Playlist, List<GameRow>>> {
+        if (limit <= 0) return emptyList()
+        val db = helper.readableDatabase
+        return playlists().mapNotNull { playlist ->
+            val games = db.rawQuery(
+                "SELECT $COLUMNS FROM playlist_games JOIN games USING (path) " +
+                    "WHERE playlist_id = ? AND added = 1 ORDER BY path LIMIT ?",
+                arrayOf(playlist.id.toString(), limit.toString()),
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add(row(cursor))
+                }
+            }
+            if (games.isEmpty()) null else playlist to games
+        }
+    }
 
     // ---- Home's library ---------------------------------------------------------
 
@@ -260,6 +350,13 @@ class GameLibraryStore(context: Context) : ScanStore {
 
     // ---- Listing ----------------------------------------------------------------
 
+    fun isAdded(folder: File): Boolean {
+        val canonical = runCatching { folder.canonicalPath }.getOrDefault(folder.absolutePath)
+        return helper.readableDatabase.rawQuery(
+            "SELECT 1 FROM games WHERE added = 1 AND path IN (?, ?)", arrayOf(canonical, folder.path),
+        ).use { it.moveToFirst() }
+    }
+
     /** Every path on Home, as stored. */
     fun addedPaths(): Set<String> {
         val result = HashSet<String>()
@@ -270,16 +367,36 @@ class GameLibraryStore(context: Context) : ScanStore {
     }
 
     /** The rows [filter] shows; [limit] keeps only the first few, for a shelf. */
-    fun query(filter: LibraryFilter, limit: Int? = null): List<GameRow> {
+    fun query(filter: LibraryFilter, limit: Int? = null, playedOnly: Boolean = false): List<GameRow> {
         val sql = LibraryQuery.build(filter)
+        val where = if (playedOnly) "(${sql.where}) AND played_at > 0" else sql.where
         val result = ArrayList<GameRow>()
         helper.readableDatabase.rawQuery(
-            "SELECT $COLUMNS FROM games WHERE ${sql.where} ORDER BY ${sql.orderBy}" + (limit?.let { " LIMIT $it" } ?: ""),
+            "SELECT $COLUMNS FROM games WHERE $where ORDER BY ${sql.orderBy}" + (limit?.let { " LIMIT $it" } ?: ""),
             sql.args.toTypedArray(),
         ).use { cursor ->
             while (cursor.moveToNext()) result += row(cursor)
         }
         return result
+    }
+
+    /** Groups Home games by the same engine line shown on their cards. */
+    fun engineLineShelves(limit: Int): Map<String, List<GameRow>> {
+        val shelves = sortedMapOf<String, MutableList<GameRow>>()
+        helper.readableDatabase.rawQuery(
+            "SELECT $COLUMNS FROM games WHERE added = 1 AND engine IS NOT NULL " +
+                "ORDER BY name_key ASC, path ASC",
+            null,
+        ).use { cursor ->
+            val engineColumn = cursor.getColumnIndexOrThrow("engine")
+            val contextColumn = cursor.getColumnIndexOrThrow("engine_context")
+            while (cursor.moveToNext()) {
+                val line = EngineNames.line(cursor.getString(engineColumn), cursor.getString(contextColumn))
+                val games = shelves.getOrPut(line) { mutableListOf() }
+                if (games.size < limit) games += row(cursor)
+            }
+        }
+        return shelves
     }
 
     /** How many games the scope holds, before any filter. */
@@ -382,32 +499,28 @@ class GameLibraryStore(context: Context) : ScanStore {
     // ---- Facts for games added by hand and sizes ---------------------------------
 
     /** Paths added without detection (a picked folder, a launch from another app) still waiting to be classified. */
-    fun unclassified(limit: Int): List<String> = helper.readableDatabase
-        .rawQuery("SELECT path FROM games WHERE classified = 0 LIMIT ?", arrayOf(limit.toString()))
-        .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+    fun unclassified(limit: Int, afterPath: String? = null): List<String> {
+        val where = if (afterPath == null) "classified = 0" else "classified = 0 AND path > ?"
+        val args = if (afterPath == null) arrayOf(limit.toString()) else arrayOf(afterPath, limit.toString())
+        return helper.readableDatabase.rawQuery("SELECT path FROM games WHERE $where ORDER BY path LIMIT ?", args)
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+    }
 
-    /** Stores what is now known about a game that was added bare; [finding] null means nothing recognised it. */
-    fun classify(path: String, finding: GameFinding?) {
+    /** Updates a still-pending game. A missing finding means nothing recognised the folder. */
+    fun classify(path: String, finding: GameFinding?): Boolean {
         val db = helper.writableDatabase
-        if (finding == null) {
-            val values = ContentValues().apply {
-                put("classified", 1)
-                put("platforms", BuildPlatform.UNKNOWN.bit)
-            }
-            db.update("games", values, "path = ?", arrayOf(path))
-        } else {
-            db.beginTransaction()
-            try {
-                writeFinding(db, finding.copy(path = path), seenRun = 0, resetSize = false)
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
-            }
+        if (finding != null) {
+            return writeFinding(db, finding.copy(path = path), seenRun = 0, resetSize = false, pendingOnly = true)
         }
+        val values = ContentValues().apply {
+            put("classified", 1)
+            put("platforms", BuildPlatform.UNKNOWN.bit)
+        }
+        return db.update("games", values, "path = ? AND classified = 0", arrayOf(path)) > 0
     }
 
     /** Paths whose size has not been measured, optionally only those under [root]. */
-    fun unmeasured(root: String?, limit: Int): List<String> {
+    fun unmeasured(root: String?, limit: Int, afterPath: String? = null): List<String> {
         val args = ArrayList<String>()
         var where = "size_bytes < 0"
         if (root != null) {
@@ -416,8 +529,12 @@ class GameLibraryStore(context: Context) : ScanStore {
             args += root.trimEnd('/') + "/"
             args += root.trimEnd('/') + "0"
         }
+        if (afterPath != null) {
+            where += " AND path > ?"
+            args += afterPath
+        }
         args += limit.toString()
-        return helper.readableDatabase.rawQuery("SELECT path FROM games WHERE $where LIMIT ?", args.toTypedArray())
+        return helper.readableDatabase.rawQuery("SELECT path FROM games WHERE $where ORDER BY path LIMIT ?", args.toTypedArray())
             .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
     }
 
@@ -514,7 +631,9 @@ class GameLibraryStore(context: Context) : ScanStore {
      * Writes one finding over its row, keeping what only the person decided:
      * whether it is on Home, when it was added and when it was played.
      */
-    private fun writeFinding(db: SQLiteDatabase, finding: GameFinding, seenRun: Long, resetSize: Boolean) {
+    private fun writeFinding(
+        db: SQLiteDatabase, finding: GameFinding, seenRun: Long, resetSize: Boolean, pendingOnly: Boolean = false,
+    ): Boolean {
         val file = File(finding.path)
         val values = ContentValues().apply {
             put("parent", file.parent.orEmpty())
@@ -536,11 +655,14 @@ class GameLibraryStore(context: Context) : ScanStore {
             put("seen_run", seenRun)
             if (resetSize) put("size_bytes", -1)
         }
-        if (db.update("games", values, "path = ?", arrayOf(finding.path)) == 0) {
+        val where = if (pendingOnly) "path = ? AND classified = 0" else "path = ?"
+        if (db.update("games", values, where, arrayOf(finding.path)) == 0) {
+            if (pendingOnly) return false
             values.put("path", finding.path)
             values.put("found_at", System.currentTimeMillis())
             db.insertWithOnConflict("games", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         }
+        return true
     }
 
     companion object {

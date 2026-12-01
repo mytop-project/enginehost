@@ -1,19 +1,19 @@
 name: Library check
 
 # A shared library's CI calls this with the commit it is testing (mytop-project/tracker#867 D2: "each repo's CI
-# builds and tests every app that uses it"). It builds Enginehost's main with that one vendored library
+# builds and tests every app that uses it"). It builds Enginehost's develop, its mainline, with that one vendored library
 # moved to the commit: the unit tests and the debug APK, as build.yml makes them, without the release
 # signing a library has no business with. Enginehost keeps the knowledge of how it builds; a library only
 # names its submodule and its commit:
 #
 #   enginehost:
-#     uses: mytop-project/enginehost/.github/workflows/library-check.yml@main
+#     uses: mytop-project/enginehost/.github/workflows/library-check.yml@develop
 #     with:
 #       submodule: vendor/mytop-net
 #       ref: ${{ github.sha }}
 #       repository: mytop-project/mytop-net   # only while the submodule still points at the library's old repository
 #
-# Started by hand (workflow_dispatch), it builds the branch it is started on instead of main.
+# Started by hand (workflow_dispatch), it builds the branch it is started on instead of develop.
 on:
   workflow_call:
     inputs:
@@ -51,14 +51,15 @@ permissions:
 
 jobs:
   build:
+    if: github.repository != 'mytop-project/enginehost' || github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout Enginehost (with submodules)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          # Called from a library, github.repository is the library's, so name Enginehost and its main.
+          # Called from a library, github.repository is the library's, so name Enginehost and its mainline, develop.
           repository: mytop-project/enginehost
-          ref: ${{ github.repository == 'mytop-project/enginehost' && github.ref || 'main' }}
+          ref: ${{ github.repository == 'mytop-project/enginehost' && github.ref || 'develop' }}
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
@@ -90,4 +91,6 @@ jobs:
           java-version: 17
 
       - name: Unit tests and the debug build
-        run: ./gradlew :app:testDebugUnitTest :plugin-web:testDebugUnitTest :app:assembleDebug --stacktrace
+        # Resolution failures otherwise report only "plugin not found", masking repository/transport failures.
+        # Info shows public repository resolution without debug-level request/header logging.
+        run: ./gradlew :app:testDebugUnitTest :plugin-web:testDebugUnitTest :app:assembleDebug --stacktrace --info

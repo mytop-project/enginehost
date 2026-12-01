@@ -32,15 +32,15 @@ data class CallerCandidate(
 /**
  * Which apps "Add an app" (Settings > App launch access) offers first
  * (mytop-project/tracker#33). Deciding who may launch a game only matters for a
- * handful of apps: the launchers and frontends that start games, and other
- * apps a person installed. The device's own Camera, Clock and Files are not
+ * handful of apps: the launchers and frontends that start games, games, and
+ * other apps a person installed. The device's own Camera, Clock and Files are not
  * that, so they are left out until "Show every app" is asked for, and no row
  * is named by its package id.
  */
 object CallerPicker {
     /** The apps worth deciding about: frontends first, then games, then other installed apps, then the default-blocked ones; each group by name. */
     fun relevant(all: List<CallerCandidate>): List<CallerCandidate> =
-        all.filter { it.userInstalled || it.home }.sortedWith(ORDER)
+        all.filter { it.userInstalled || it.home || it.game }.sortedWith(ORDER)
 
     /** Every launchable app, same order: the way out when the app someone means was filtered. */
     fun everything(all: List<CallerCandidate>): List<CallerCandidate> = all.sortedWith(ORDER)

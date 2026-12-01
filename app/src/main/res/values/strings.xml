@@ -21,15 +21,44 @@
     <string name="add_folder_of_games">A folder of games</string>
     <string name="add_folder_of_games_detail">Look inside a folder and choose which of the games found there to add.</string>
     <string name="hint_play">Play</string>
+    <string name="hint_game_options">Game options</string>
     <string name="open_game_description">%1$s: open this game</string>
     <string name="games_empty">No games yet. Add a folder with your games and Enginehost finds them for you.</string>
     <string name="shelf_continue">Continue playing</string>
     <string name="shelf_favourites">Favourites</string>
+    <string name="shelf_choose">Shelf: %1$s</string>
+    <string name="shelf_choose_title">Choose a shelf</string>
+    <string name="playlists">Playlists</string>
+    <string name="playlist_create">Create playlist</string>
+    <string name="playlist_rename">Rename playlist</string>
+    <string name="playlist_delete">Delete playlist</string>
+    <string name="playlist_delete_message">Delete “%1$s”? The games and saves will stay in place.</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="playlist_name_required">Enter a playlist name.</string>
+    <string name="playlist_operation_failed">Could not update playlists. Try again.</string>
+    <string name="playlist_add_game">Add to playlist</string>
+    <string name="playlist_create_first">Create a playlist from Home first.</string>
+    <string name="playlist_game_added">Game is in the playlist.</string>
+    <string name="playlist_view_games">View games</string>
+    <string name="playlist_empty">No games yet. Open a game and choose Manage, then Add to playlist.</string>
+    <string name="playlist_open_game">Open game</string>
+    <string name="playlist_remove_game">Remove from playlist</string>
+    <string name="playlist_previous_page">Previous games</string>
+    <string name="playlist_next_page">More games</string>
     <string name="filter_favourites">Favourites</string>
     <string name="filter_favourites_all">All games</string>
     <string name="filter_favourites_only">Only favourites</string>
     <string name="action_add_favourite">Add to favourites</string>
     <string name="action_remove_favourite">Remove from favourites</string>
+    <string name="favourite_folder_missing">Enginehost could not find this game. Reconnect its drive and try again, or remove it from favourites.</string>
+    <string name="favourite_write_failed">Couldn\'t change the favourite. Try again.</string>
+    <string name="favourite_read_retry">Reload favourite status</string>
+    <string name="game_details_failed">Couldn\'t read the game details.</string>
+    <string name="game_details_retry">Try again</string>
+    <string name="game_sections_retry">Retry loading game sections</string>
+    <string name="game_sections_loading">Loading game sections…</string>
+    <string name="game_details_loading">Reading game details…</string>
+    <string name="library_remove_failed">Couldn\'t remove the game from the library. Try again.</string>
     <string name="install_a_core">Install a core</string>
     <string name="empty_no_cores">No cores installed yet. A core runs one kind of game engine, so install the ones your games need.</string>
     <plurals name="empty_cores_installed">
@@ -58,7 +87,7 @@
     <string name="needs_native_access">Launching needs folder access. Game setup works without it</string>
     <string name="game_folder_unavailable">That game folder is not available right now</string>
     <string name="remove_game_title">Remove from Enginehost?</string>
-    <string name="remove_game_message">Only the shortcut goes. The game and its saves stay where they are.</string>
+    <string name="remove_game_message">Only the shortcut for %1$s goes. The game and its saves stay where they are.</string>
 
     <string name="search_hint">Search</string>
     <string name="search_no_matches">No games match.</string>
@@ -72,6 +101,7 @@
     <string name="action_choose_picture">Choose a picture</string>
     <string name="action_own_picture">Use the game\'s own picture</string>
     <string name="picture_unusable">Couldn\'t use that picture. Pick another one.</string>
+    <string name="picture_remove_failed">Couldn\'t remove the custom picture. Try again.</string>
     <string name="launch_needs_config">Couldn\'t read a few details from the game. Check them, then save or test.</string>
     <string name="unhosted_engine">This is a %1$s game. No Enginehost core runs %1$s games, so it can\'t start here.</string>
     <string name="unhosted_unity">This is a Unity game%1$s. Enginehost cannot run it: Unity\'s engine is closed source, and no Unity runtime exists for Android to run the game with.</string>
@@ -88,16 +118,31 @@
     <string name="scan_intro">Finds games, and archives still to unpack, inside a folder you choose. Nothing is added until you say so. A rescan only looks again at folders that changed.</string>
     <string name="scan_choose">Choose a folder</string>
     <string name="scan_running">Scanning… %1$d folders, %2$d games so far.</string>
+    <string name="scan_failed">Couldn\'t finish scanning. Check that the folder is available, then rescan.</string>
+    <string name="scan_run_failed">Couldn\'t finish the scan. Use Rescan to try again.</string>
+    <string name="scan_measurement_failed">Scan results are available. Some folder sizes couldn\'t be measured. Use Rescan to try again.</string>
+    <string name="scan_restore_folder_failed">Couldn\'t restore the last scanned folder. Choose a folder to continue.</string>
+    <string name="scan_already_running">A folder scan is already running. Stop it or wait for it to finish.</string>
     <string name="scan_measuring">Measuring sizes… %1$d done.</string>
+    <string name="scan_measurement_stopped">Found %1$d games. Stopped measuring sizes after %2$d. Rescan to finish.</string>
     <string name="scan_cancel">Stop</string>
+    <string name="scan_stopping">Stopping scan…</string>
     <string name="scan_finished">Done. %1$d folders, %2$d games.</string>
     <string name="scan_finished_unchanged">Done. %1$d folders, %2$d games, %3$d unchanged since the last scan.</string>
     <string name="scan_finished_skipped">Done. %1$d folders, %2$d games. Couldn\'t read %3$d entries.</string>
     <string name="scan_stopped">Stopped. %1$d folders, %2$d games so far.</string>
+    <string name="scan_limit_reached">Scan limit reached. Checked %1$d folders and found %2$d games. To search further, choose a smaller folder.</string>
     <string name="scan_empty">Nothing found yet. Choose a folder. Games are recognised by their engine and executable files, not by folder names.</string>
     <string name="scan_add">Add</string>
     <string name="scan_added">Added</string>
+    <string name="scan_adding_games">Adding games…</string>
+    <string name="scan_add_failed">Couldn\'t add the selected games to the library. Try again.</string>
     <string name="scan_add_shown">Add all shown (%1$d)</string>
+    <string name="scan_add_partial">%1$d added. %2$d unavailable.</string>
+    <plurals name="scan_add_unavailable">
+        <item quantity="one">%d folder is unavailable and was skipped.</item>
+        <item quantity="other">%d folders are unavailable and were skipped.</item>
+    </plurals>
     <plurals name="scan_added_count">
         <item quantity="one">Added %d game</item>
         <item quantity="other">Added %d games</item>
@@ -126,6 +171,7 @@
     <string name="filter_sort">Sort by</string>
     <string name="filter_all">All</string>
     <string name="filter_clear">Clear filters</string>
+    <string name="library_clear_search_and_filters">Clear search and filters</string>
     <string name="engine_none">No engine recognised</string>
     <string name="platform_portable">Android-runnable</string>
     <string name="platform_windows">Windows</string>
@@ -142,6 +188,13 @@
     <string name="sort_size">Size</string>
     <string name="library_summary">%1$d of %2$d games</string>
     <string name="library_summary_all">%1$d games</string>
+    <string name="library_loading">Loading games…</string>
+    <string name="library_refreshing">Refreshing the library…</string>
+    <string name="library_load_failed">Couldn\'t load games.</string>
+    <string name="library_refresh_previous_filters">%1$s These games match your previous search and filters.</string>
+    <string name="library_refresh_failed">Couldn\'t refresh the library. Showing the previous results.</string>
+    <string name="library_filter_load_failed">Couldn\'t load the filter choices.</string>
+    <string name="library_filter_retry">Try again</string>
     <string name="unconfirmed">unconfirmed</string>
     <string name="row_played">Played %1$s</string>
     <string name="row_never_played">Not played yet</string>
@@ -160,17 +213,36 @@
 
     <!-- Core trust -->
     <string name="trust_title">Cores</string>
-    <string name="trust_for_game">%1$s needs this core approved to start. Approve it and the game starts.</string>
+    <string name="trust_for_game">%1$s is waiting for core approval. Review the core and select Approve to continue.</string>
+    <string name="trust_approved_launch_again">This core is approved. Return to the game and launch it again.</string>
+    <string name="plugin_approval_failed">Couldn\'t approve this plugin build.</string>
+    <string name="plugin_denial_failed">Couldn\'t deny this plugin build.</string>
     <string name="trust_intro">Cores run game engines, the way RetroArch cores run emulators. A core runs inside Enginehost with its file access, so approve the ones you trust.</string>
     <string name="trust_empty">No cores installed yet. Use Add to find some.</string>
+    <string name="trust_requested_missing">This plugin is no longer installed. Use Add to find it.</string>
     <string name="updates_heading">Updates</string>
     <string name="update_all">Update all</string>
     <string name="install_all">Install all (%1$d)</string>
+    <string name="install_all_progress">Installing core %1$d of %2$d…</string>
     <string name="install_all_done">Installed %1$d, %2$d failed: %3$s</string>
     <string name="update_row">%1$s: %2$s</string>
     <string name="update">Update</string>
     <string name="updating">Updating…</string>
-    <string name="updates_done">Updated %1$d, %2$d failed: %3$s</string>
+    <string name="plugin_change_in_progress">Wait for the current plugin change to finish.</string>
+    <string name="updates_done">Updated %1$d, %2$d failed\n\n%3$s</string>
+    <string name="update_failure_entry">%1$s: %2$s</string>
+    <string name="plugin_updates_load_failed">Couldn\'t read available plugin updates.</string>
+    <string name="plugin_replacement_lookup_failed">Couldn\'t check for a replacement for this older plugin.</string>
+    <string name="plugin_updates_loading">Looking for plugin updates…</string>
+    <string name="plugin_installed_load_failed">Couldn\'t read the installed plugins.</string>
+    <string name="plugin_installed_loading">Loading installed plugins…</string>
+    <string name="plugin_updates_load_retry">Try again</string>
+    <string name="plugin_remove_failed">Couldn\'t remove this plugin build.</string>
+    <string name="plugin_replacement_cleanup_failed">The replacement was installed, but the old plugin build could not be removed.</string>
+    <plurals name="updates_succeeded">
+        <item quantity="one">Updated %d plugin.</item>
+        <item quantity="other">Updated %d plugins.</item>
+    </plurals>
     <string name="open_plugin_catalog">Add</string>
     <string name="badge_official">Official</string>
     <string name="badge_unofficial">Unofficial</string>
@@ -195,6 +267,7 @@
     <string name="trust_state_legacy_reinstall">Installed with an old signature that Enginehost no longer accepts, so it will not start. Reinstall puts the current build in its place.</string>
     <string name="reinstall">Reinstall</string>
     <string name="reinstalling">Reinstalling…</string>
+    <string name="plugin_reinstalled">Plugin reinstalled.</string>
     <string name="trust_state_legacy_short">Old signature, will not start</string>
     <string name="uninstall">Uninstall</string>
 
@@ -202,6 +275,7 @@
     <string name="catalog_title">Add a core</string>
     <string name="catalog_intro">One core per engine. Install what your games need.</string>
     <string name="catalog_for_game">%1$s needs one of these cores to play.</string>
+    <string name="catalog_game_requirements_unavailable">Couldn\'t read this game\'s requirements. Showing all available cores.</string>
     <string name="origin_url_hint">https://github.com/owner/repo</string>
     <string name="add_custom_origin">Add</string>
     <string name="origin_added">Source added. Refresh to see its cores.</string>
@@ -216,7 +290,8 @@
     <string name="installed_lines_show">Other builds of your cores (%1$d)</string>
     <string name="installed_lines_hide">Hide your cores</string>
     <string name="refreshed_ok">Every installed core is up to date.</string>
-    <string name="refreshed_partial">Refreshed; %1$s unavailable — %2$s</string>
+    <string name="refreshed_partial">Some sources could not refresh.\n%1$s</string>
+    <string name="catalog_origin_failure">%1$s: %2$s</string>
     <string name="catalog_rate_limited_until">GitHub rate limit, try again after %1$s.</string>
     <string name="catalog_rate_limited">GitHub rate limit reached. Try again later.</string>
     <string name="catalog_http_error">GitHub returned HTTP %1$d.</string>
@@ -248,7 +323,10 @@
     <string name="component_request_install">Install it</string>
     <string name="component_request_accept_message">It is installed and waiting for you to accept its licence. The game waits while you decide.</string>
     <string name="component_request_accept">Read and accept its licence</string>
-    <string name="component_request_unavailable">None of your core sources publishes it for this version of the engine. The game carries on without it, and may not show everything.</string>
+    <string name="component_request_unavailable">No compatible component was found in the saved catalog. Open the catalog to check your sources, or choose Not now to continue without it.</string>
+    <string name="component_request_check_catalog">Open core catalog</string>
+    <string name="component_request_loading">Checking for the component…</string>
+    <string name="component_request_load_failed">Could not check for the component. Try again or choose Not now to return to the game.</string>
     <string name="component_request_not_now">Not now</string>
     <string name="component_title">%1$s %2$s runtime</string>
     <string name="component_serves">For %1$s %2$s</string>
@@ -313,18 +391,27 @@
     <string name="voices_message">Which voices read games aloud. Voices on the device give each character a voice of their own, female and male. They are downloaded once, or you can add your own.</string>
     <string name="voices_device">This device\'s voices</string>
     <string name="voices_device_detail">No download. Characters differ by pitch</string>
+    <string name="voices_device_fallback">Using device voices because the model is unavailable</string>
+    <string name="voices_model_unavailable">The selected model is unavailable. Enginehost will use the device voices.</string>
     <string name="voices_model_genders">%1$s · %2$d voices, %3$d female, %4$d male</string>
     <string name="voices_model_count">%1$s · %2$d voices</string>
     <string name="voices_download">Download voices</string>
     <string name="voices_download_message">Voices from the sherpa-onnx project (Kokoro, Apache-2.0), checked against the file Enginehost expects. They stay on this device.</string>
     <string name="voices_downloading">%1$s of %2$s</string>
     <string name="voices_supply">Add your own voice files</string>
+    <string name="voices_choose_archive">Choose another archive</string>
     <string name="voices_no_picker">This device has no file picker.</string>
     <string name="voices_unpacking">Unpacking the voices…</string>
+    <string name="voices_install_continues">You can close this window. Installation will continue.</string>
+    <string name="voices_download_space">The voice download needs %1$s, but only %2$s is free. Free some space and try again.</string>
+    <string name="voices_change_in_progress">Wait for the current voice model change to finish.</string>
+    <string name="voices_remove_failed">Couldn\'t remove the voice model. Try again.</string>
     <string name="voices_own">Your own voices</string>
     <string name="voices_ready">Reading aloud with %1$s</string>
     <string name="voices_failed">Couldn\'t add the voices. Try again.</string>
     <string name="voices_remove">Remove voices</string>
+    <string name="voices_unreadable">Unavailable voice model</string>
+    <string name="voices_list_failed">Could not read the voice model list. Try again.</string>
     <string name="voices_kokoro_en">English voices (Kokoro)</string>
     <string name="voices_kokoro_multi">Voices in many languages (Kokoro)</string>
     <string name="character_voices_row">Character voices</string>
@@ -420,12 +507,40 @@
     <string name="saves_backing_up">Backing up</string>
     <string name="saves_restoring">Restoring</string>
     <string name="saves_copying">Copying</string>
+    <string name="saves_backup_result">Save backup result</string>
+    <string name="saves_restore_result">Save restore result</string>
+    <string name="saves_export_result">Save export result</string>
     <string name="saves_no_backups">No backups yet. Back up now makes one.</string>
+    <string name="saves_no_backups_or_files">No backups or current save folders were found for this game.</string>
+    <string name="saves_no_current_folders">No current save folders were found. You can still look for a backup to restore.</string>
+    <string name="saves_none_to_back_up">There are no save files to back up yet.</string>
+    <string name="saves_backup_unreadable">No save files could be copied. Check that the save folders are available and try again.</string>
     <string name="saves_restore_title">Restore this backup?</string>
-    <string name="saves_restore_message">Your current saves are backed up first. Saves this backup doesn\'t have are kept.</string>
+    <string name="saves_restore_message">Enginehost backs up your current saves first, then replaces files that match this backup. Other saves stay in place.</string>
+    <string name="saves_partial_size">Partial backup · %1$s</string>
+    <string name="saves_backup_same_time">%1$s · Copy %2$d of %3$d</string>
+    <string name="saves_backup_size_unavailable">Size unavailable</string>
+    <string name="saves_restore_partial_message">Some files were skipped when this backup was made. Enginehost backs up your current saves first, then replaces matching files. Other saves stay in place.</string>
     <string name="saves_restore_confirm">Restore</string>
-    <string name="saves_copied">Copied to %1$s</string>
+    <string name="saves_restore_preparing">Preparing restore and backing up current saves…</string>
+    <string name="saves_restore_safety_location">Previous saves were backed up to %1$s</string>
+    <string name="saves_restore_backup_unavailable">This backup is no longer available. Check the storage or choose another backup.</string>
+    <string name="saves_restore_incomplete">Restore incomplete.</string>
+    <string name="saves_none_restored">No save files were restored. Check this backup or choose another.</string>
+    <string name="saves_restore_failed">Couldn\'t finish restoring saves. Check that the backup and save folders are available.</string>
+    <string name="saves_restore_safety_failed">Enginehost stopped before restoring because it couldn\'t back up your current saves. Check the storage and try again.</string>
+    <string name="saves_export_incomplete">Export incomplete.</string>
+    <string name="saves_folder_picker_unavailable">Android could not open the folder picker.</string>
+    <string name="saves_choose_another_folder">Choose another folder</string>
+    <string name="saves_none_exported">No save files were copied. Check that the saves and destination folder are available.</string>
+    <string name="saves_export_failed">Couldn\'t copy the saves. Check the storage or choose another folder.</string>
     <string name="saves_failed">Couldn\'t copy the saves. Try again.</string>
+    <string name="saves_operation_continues">This operation continues if you close this window.</string>
+    <string name="saves_operation_running">A save operation for this game is already running. Try again when it finishes.</string>
+    <string name="saves_list_loading">Looking for save backups…</string>
+    <string name="saves_list_failed">Couldn\'t read the backup folder. Check that storage is available and try again.</string>
+    <string name="saves_list_retry">Try again</string>
+    <string name="saves_choose_another_backup">Choose another backup</string>
     <plurals name="saves_backed_up">
         <item quantity="one">Backed up %d file.</item>
         <item quantity="other">Backed up %d files.</item>
@@ -434,13 +549,17 @@
         <item quantity="one">Restored %d file.</item>
         <item quantity="other">Restored %d files.</item>
     </plurals>
+    <plurals name="saves_copied">
+        <item quantity="one">Copied %1$d file to %2$s</item>
+        <item quantity="other">Copied %1$d files to %2$s</item>
+    </plurals>
     <plurals name="saves_files_done">
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
     <plurals name="saves_skipped">
-        <item quantity="one">%d item was left out: a link, or a file it couldn\'t read.</item>
-        <item quantity="other">%d items were left out: links, or files it couldn\'t read.</item>
+        <item quantity="one">%d item was left out: a link or an item that couldn\'t be copied.</item>
+        <item quantity="other">%d items were left out: links or items that couldn\'t be copied.</item>
     </plurals>
     <string name="section_history">History</string>
     <string name="core_value">%1$s · %2$s</string>
@@ -491,13 +610,33 @@
     <string name="use_android_default">Android default</string>
     <string name="android_default">Android default</string>
     <string name="move_saves_title">Move existing saves?</string>
-    <string name="move_saves_message">Copies saves to the new folder and removes the originals once each copy is verified.</string>
+    <string name="move_saves_message">The new shared save folder is already active. Choose Move to copy the saves listed below and remove each original after its copy is verified. Choose Leave saves in place to keep the existing files where they are.\n\n%1$s</string>
+    <string name="move_save_paths">From %1$s\nTo %2$s</string>
     <string name="migrate">Move</string>
+    <string name="leave_saves_in_place">Leave saves in place</string>
+    <string name="moving_saves_title">Moving saves</string>
+    <string name="save_move_result_title">Save move result</string>
+    <string name="copy_save_folder_path">Copy original folder path</string>
+    <string name="save_folder_path_copied">Folder path copied</string>
+    <string name="save_folder_path_copy_failed">Could not copy the folder path.</string>
     <string name="not_now">Not now</string>
+    <string name="migration_destination_changed">The save folder changed. Select the destination again.</string>
+    <string name="migration_source_changed">The original save folder changed since the move was offered. Check its location before moving the files.</string>
+    <string name="migration_folder_overlap">The save folders overlap. Choose a save root with separate folders.</string>
+    <string name="migration_engine_folder_overlap">An engine still uses the original folder or an overlapping folder. Review per-engine save folders before moving these files.</string>
     <string name="migration_failed">Couldn\'t move the saves: %1$s</string>
-    <string name="migration_result">Moved %1$d files; %2$d conflicts kept in place; %3$d failed</string>
-    <string name="migration_progress">Moving saves… %1$d files so far. This keeps going if you close this.</string>
+    <string name="migration_result">Moved %1$d. Found %2$d already at the destination. Left %3$d in place due to conflicts. Failed to move %4$d.</string>
+    <plurals name="migration_success">
+        <item quantity="one">%1$d save file is at the new location.</item>
+        <item quantity="other">%1$d save files are at the new location.</item>
+    </plurals>
+    <string name="migration_remaining">Check the original folder for items that could not be moved:\n%1$s</string>
+    <plurals name="migration_progress">
+        <item quantity="one">%1$d file checked. The move continues if you close this window.</item>
+        <item quantity="other">%1$d files checked. The move continues if you close this window.</item>
+    </plurals>
     <string name="migration_running">Saves are still being moved. Try again when that has finished.</string>
+    <string name="migration_open_progress">Moving saves. Open progress.</string>
 
     <!-- Controller settings -->
     <string name="no_controller">No controller connected. Defaults can still be edited.</string>
@@ -529,7 +668,7 @@
     <string name="bypass_off">Let the game read the pad itself: Off</string>
     <string name="bypass_hint">%1$s reads the pad itself and gets no map from here. Turn off \"Let the game read the pad itself\" to use these bindings.</string>
     <string name="host_menu_hotkey">Host menu shortcut: %1$s</string>
-    <string name="host_menu_hotkey_prompt">Hold the buttons you want, together, then let go. Pressed so far: %1$s</string>
+    <string name="host_menu_hotkey_prompt">Hold one button or several together on one controller, then release. Recorded: %1$s</string>
     <string name="host_menu_hotkey_nothing">nothing yet</string>
     <string name="host_menu_hotkey_default">Use the default shortcut</string>
     <string name="host_menu_hotkey_hint">Press this during a game to open Enginehost\'s menu. It works in every engine, also when the game reads the pad itself.</string>
@@ -634,6 +773,8 @@
     <string name="new_configuration">New setup</string>
     <string name="config_needs_attention">Setup needs attention</string>
     <string name="could_not_open_config">Could not open %1$s: %2$s</string>
+    <string name="config_read_failed">Couldn\'t read the existing setup. Check that the folder is available, then open it again.</string>
+    <string name="config_folder_malformed">%1$s contains invalid JSON. You can rebuild the setup here. The original file stays in place until you choose to save to the game folder.</string>
     <string name="supplied_path_invalid">That path is not an accessible folder</string>
     <string name="ignored_invalid_caller">Ignored an invalid caller config: %1$s</string>
     <string name="scanning_selected">Reading the folder…</string>
@@ -649,6 +790,7 @@
     <string name="save_to_folder">Also save to the game folder</string>
     <string name="saved_in_enginehost">Saved in Enginehost</string>
     <string name="saved_in_enginehost_and_folder">Saved in Enginehost and in the game folder</string>
+    <string name="folder_config_write_failed">Couldn\'t write the setup to the game folder. Check that the folder is writable and try again.</string>
     <string name="config_source_folder">This game\'s folder has its own enginehost.json, and it is what the game runs on. A setup saved here is kept in Enginehost and applies only once you also save it to the game folder.</string>
     <string name="config_source_enginehost">This setup is kept in Enginehost. Nothing is written into the game folder unless you turn on \u201cAlso save to the game folder\u201d.</string>
     <string name="folder_config_still_applies">Saved in Enginehost. The game folder\'s enginehost.json still applies to this game. To run on this setup, save it to the game folder too.</string>
@@ -670,7 +812,9 @@
     <string name="testing_keep">Keep: save it as enginehost.json</string>
     <string name="testing_discard">Discard: use the working config</string>
     <string name="testing_kept">Kept as this game\'s setup in Enginehost.</string>
+    <string name="testing_saved_draft_remains">Setup was saved, but the testing draft couldn\'t be removed. Use Discard to try again.</string>
     <string name="testing_discarded">Testing configuration discarded.</string>
+    <string name="testing_discard_failed">Couldn\'t discard the testing configuration. Try again.</string>
     <string name="engine_version_missing">Engine version is empty. The game\'s files did not say which version of the engine made it. Type that version in Engine version.</string>
     <string name="engine_version_not_found">The game\'s files did not say which engine version made it. Type it in Engine version.</string>
     <string name="field_required">%1$s is required</string>
@@ -735,6 +879,11 @@
     <string name="game_stopped_title">%1$s stopped</string>
     <string name="host_stopped_title">Enginehost stopped</string>
     <string name="launch_retry">Try again</string>
+    <string name="launch_recovery_unavailable">%1$s\n\nThis recovery action is unavailable on your device.</string>
+    <string name="catalog_refresh_failed">Couldn\'t refresh the core catalog. Try again.</string>
+    <string name="catalog_install_selection_changed">The core catalog is refreshing or has changed. Choose the core again after it finishes.</string>
+    <string name="catalog_load_failed">Couldn\'t read the saved core catalog. Refresh to try again.</string>
+    <string name="launch_runtime_still_stopping">The previous game is still closing. Wait a moment and try again.</string>
 
     <!-- Reporting a game that will not behave -->
     <string name="report_title">Report a problem</string>
@@ -766,6 +915,8 @@
     <string name="report_copy_explanation">Report on GitHub needs an account. Copy report works without one: paste it wherever you can reach us.</string>
     <string name="report_copied">Report copied</string>
     <string name="report_copied_paste">Report copied. Paste it into the description.</string>
+    <string name="report_diagnostics_unavailable">Could not collect diagnostics. You can still share your report.</string>
+    <string name="report_launch_failure">Launch failure: %1$s</string>
     <string name="report_engine_heading">What the game engine reported</string>
     <string name="report_events_heading">What Enginehost did just before</string>
     <string name="report_system_log_heading">Recent system log</string>
@@ -822,17 +973,20 @@
     <string name="launch_access_empty">No app has an explicit decision yet. A browser or a known remote-access/automation tool is blocked by default. Anything else is asked about the first time it tries.</string>
     <string name="launch_access_add">Add an app</string>
     <string name="launch_access_add_empty">Every launchable app on this device already has a decision.</string>
-    <string name="launch_access_add_none">No launchers, frontends or games found. Show every app to pick another.</string>
+    <string name="launch_access_add_loading">Finding apps…</string>
+    <string name="launch_access_add_failed">Enginehost could not read the app list.</string>
+    <string name="launch_access_add_retry">Try again</string>
+    <string name="launch_access_add_none">No suggested apps are available. Show every app to see the remaining options.</string>
     <string name="launch_access_show_all">Show every app</string>
     <string name="caller_role_frontend">Launcher or frontend</string>
     <string name="caller_role_game">Game</string>
     <string name="caller_role_blocked">Blocked by default</string>
     <string name="launch_access_allow">Allow</string>
     <string name="launch_access_block">Block</string>
-    <string name="launch_access_remove">Remove (ask each time)</string>
+    <string name="launch_access_remove">Restore default access</string>
     <string name="launch_access_allowed">Allowed</string>
     <string name="launch_access_blocked">Blocked</string>
-    <string name="launch_access_ask">Asked each time</string>
+    <string name="launch_access_default">Default access</string>
     <string name="caller_access_unknown_label">An unrecognized caller (e.g. adb)</string>
     <string name="caller_shell_label">adb or a script</string>
     <string name="caller_access_ask_title">Launch this game?</string>
@@ -846,7 +1000,7 @@
     <string name="caller_access_allow_anyway">Allow this app</string>
     <string name="caller_access_running_refused">A game is already running, and this app is not allowed to bring it forward. Allow it under Settings, App launch access.</string>
     <string name="launch_plan_failed">Couldn\'t prepare this game.</string>
-    <string name="launch_runtime_failed">Couldn\'t start the game\'s engine. Try again.</string>
+    <string name="launch_runtime_failed">Android couldn\'t open the game\'s engine. Try again, or reopen Enginehost if it keeps happening.</string>
     <string name="error_network">Could not reach the server. Check the connection, then try again.</string>
     <string name="core_install_failed">Couldn\'t install the core. Try again.</string>
     <string name="scan_request_title">Look for games here?</string>
@@ -854,7 +1008,7 @@
     <string name="scan_request_scan">Look for games</string>
     <string name="folder_unusable_choice">Can\'t use that folder here. Choose another one.</string>
     <string name="launch_save_folder_invalid_name">The save folder name in the game\'s configuration is not valid.</string>
-    <string name="launch_exec_file_missing">The game\'s entry file \"%1$s\" does not exist in the game folder.</string>
+    <string name="launch_exec_file_missing">Enginehost couldn\'t find \"%1$s\" in the game folder. Check that you selected the right folder and that the game files are complete.</string>
     <string name="earlier_saves_title">Saves from an earlier Enginehost</string>
     <plurals name="earlier_saves_message">
         <item quantity="one">An earlier Enginehost kept %1$d save file for this game in %2$s. This engine saves in the game\'s own folder, as the original does, so the game will not find it there. Copy it into the game folder? Nothing is deleted, and a file the game folder already has is left as it is.</item>
@@ -862,6 +1016,7 @@
     </plurals>
     <string name="earlier_saves_copy">Copy</string>
     <string name="earlier_saves_not_now">Not now</string>
+    <string name="earlier_saves_copy_failed">Couldn\'t copy the earlier saves. Check that both folders are available and try again.</string>
     <string name="earlier_saves_leave">Leave them</string>
     <plurals name="earlier_saves_copied">
         <item quantity="one">Copied %1$d save file into the game folder. The original is still where it was.</item>

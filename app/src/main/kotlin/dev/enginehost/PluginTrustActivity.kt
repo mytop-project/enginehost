@@ -22,10 +22,12 @@ class PluginTrustActivity : EnginehostActivity() {
     /** The first plugin to decide on, else the first update; Add when there is neither. */
     override fun primaryAction(): View? =
         firstSelectable(findViewById(R.id.pluginList)) ?: firstSelectable(findViewById(R.id.updatesPanel))
+            ?: findViewById<View>(R.id.retryInstalledCores)?.takeIf { it.isShown }
             ?: findViewById(R.id.openCatalogButton)
 
     private lateinit var list: ViewGroup
     private lateinit var emptyState: TextView
+    private lateinit var retryInstalledCores: Button
     private lateinit var openCatalogButton: Button
     private lateinit var trust: PluginTrustStore
     private lateinit var updatesPanel: ViewGroup
@@ -33,7 +35,9 @@ class PluginTrustActivity : EnginehostActivity() {
     /** Bumped per render so a stale background update lookup cannot redraw the panel. */
     private var updatesGeneration = 0
     private var updating = false
+    private var confirmingUpdate = false
     private var updatesFocused = false
+    private var focusUpdatesAfterFailure = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,12 +47,34 @@ class PluginTrustActivity : EnginehostActivity() {
         wireBackButton()
         list = findViewById(R.id.pluginList)
         emptyState = findViewById(R.id.emptyState)
+        retryInstalledCores = findViewById(R.id.retryInstalledCores)
+        retryInstalledCores.setOnClickListener { render() }
         openCatalogButton = findViewById(R.id.openCatalogButton)
         updatesPanel = findViewById(R.id.updatesPanel)
-        openCatalogButton.setOnClickListener {
-            startActivity(Intent(this, PluginCatalogActivity::class.java))
-        }
+        openCatalogButton.setOnClickListener { openCatalog() }
         sayWhyALaunchStopped()
+    }
+
+    private fun openCatalog() {
+        val request = intent
+        if (!request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
+            startActivity(Intent(this, PluginCatalogActivity::class.java))
+            return
+        }
+        openCatalogButton.isEnabled = false
+        val requestId = request.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        Async.load(this, work = { PendingPluginLaunchStore(this).peek()?.takeIf { it.requestId == requestId } }, failed = {
+            openCatalogButton.isEnabled = true
+            if (intent === request) startActivity(Intent(this, PluginCatalogActivity::class.java))
+        }) { pending ->
+            openCatalogButton.isEnabled = true
+            if (intent !== request) return@load
+            val catalog = pending?.let {
+                GameRunner.catalogFor(this, java.io.File(it.gamePath), it.callerConfig, autoInstall = false, requestId = it.requestId)
+                    .putExtra(PluginCatalogActivity.EXTRA_RETURN_TO_APPROVAL, true)
+            } ?: Intent(this, PluginCatalogActivity::class.java)
+            startActivity(catalog)
+        }
     }
 
     /**
@@ -57,9 +83,18 @@ class PluginTrustActivity : EnginehostActivity() {
      * tell why their game had not started (BlueStacks rig, 2026-11-27, mytop-project/tracker#967).
      */
     private fun sayWhyALaunchStopped() {
-        if (!intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) return
-        Async.load(this, work = { PendingPluginLaunchStore(this).peek()?.gamePath?.let { java.io.File(it).name } }) { game ->
-            if (game != null) findViewById<TextView>(R.id.trustIntro).text = getString(R.string.trust_for_game, game)
+        val request = intent
+        val intro = findViewById<TextView>(R.id.trustIntro)
+        val defaultIntro = getString(R.string.trust_intro)
+        intro.text = defaultIntro
+        if (!request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) return
+        val requestId = request.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        Async.load(this, work = {
+            PendingPluginLaunchStore(this).peek()?.takeIf { it.requestId == requestId }?.gamePath?.let { java.io.File(it).name }
+        }) { game ->
+            if (game != null && intent === request && intro.text.toString() == defaultIntro) {
+                intro.text = getString(R.string.trust_for_game, game)
+            }
         }
     }
 
@@ -67,6 +102,8 @@ class PluginTrustActivity : EnginehostActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        updatesFocused = false
+        sayWhyALaunchStopped()
     }
 
     override fun onResume() {
@@ -78,7 +115,7 @@ class PluginTrustActivity : EnginehostActivity() {
     override fun onDestroy() {
         if (::list.isInitialized) rows.cancel()
         if (isFinishing && intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false) && !PluginInstaller.isInstalling()) {
-            PendingPluginLaunchStore(this).clear()
+            PendingPluginLaunchStore(this).clearFor(intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID))
         }
         super.onDestroy()
     }
@@ -104,11 +141,12 @@ class PluginTrustActivity : EnginehostActivity() {
         val legacyRefused: Boolean,
         /** For a [legacyRefused] build, the catalog build that replaces it, or null when the catalog has none. */
         val reinstall: AvailablePlugin?,
+        val replacementLookupFailed: Boolean,
         /** The licence text a bundle carries, or null when it has none or it cannot be read. */
         val licenseText: String?,
     )
 
-    private fun factsOf(plugin: InstalledPlugin, replacements: Map<String, AvailablePlugin>): CardFacts {
+    private fun factsOf(plugin: InstalledPlugin, replacements: Result<Map<String, AvailablePlugin>>): CardFacts {
         val ultimateBuild = trust.isDeveloperDebug(plugin)
         val official = !ultimateBuild && trust.isOfficial(plugin)
         return CardFacts(
@@ -120,7 +158,8 @@ class PluginTrustActivity : EnginehostActivity() {
             change = trust.changeSinceApproval(plugin),
             // A core signed only the legacy way never starts.
             legacyRefused = plugin.legacySigned,
-            reinstall = replacements[plugin.directory.path],
+            reinstall = replacements.getOrNull()?.get(plugin.directory.path),
+            replacementLookupFailed = plugin.legacySigned && replacements.isFailure,
             licenseText = plugin.license?.let { license ->
                 runCatching {
                     java.io.File(plugin.directory, license.file).also {
@@ -139,23 +178,34 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun render() {
         val generation = ++listGeneration
+        // An update result from the previous installed snapshot is stale as soon as we reload it.
+        updatesGeneration++
+        updatesPanel.visibility = View.GONE
         val requestedPackage = intent.getStringExtra(EXTRA_BUNDLE)
+        retryInstalledCores.visibility = View.GONE
+        if (list.childCount == 0) {
+            emptyState.setText(R.string.plugin_installed_loading)
+            emptyState.visibility = View.VISIBLE
+        } else emptyState.visibility = View.GONE
         Async.load(this, work = {
-            runCatching {
-                // One card per installed build: several builds of a line can sit side
-                // by side, each approved, denied and removed on its own. A line's
-                // builds stay together, newest first.
-                val installed = PluginRegistry.discoverAll(this)
-                    .filter { requestedPackage == null || it.bundleId == requestedPackage }
-                    .sortedWith(
-                        compareBy<InstalledPlugin>({ it.info.engine }, { it.bundleId })
-                            .thenByDescending { it.info.pluginVersion }
-                            .thenBy { it.archiveSha256 },
-                    )
-                // A core with an old signature gets one press that fixes it (mytop-project/tracker#774).
-                val replacements = runCatching { PluginUpdateCheck(this).replacements(installed) }.getOrDefault(emptyMap())
-                installed.map { factsOf(it, replacements) }
-            }.getOrDefault(emptyList())
+            // Keep builds of a line together, newest first.
+            val installed = PluginRegistry.discoverAll(this)
+                .filter { requestedPackage == null || it.bundleId == requestedPackage }
+                .sortedWith(
+                    compareBy<InstalledPlugin>({ it.info.engine }, { it.bundleId })
+                        .thenByDescending { it.info.pluginVersion }
+                        .thenBy { it.archiveSha256 },
+                )
+            // A core with an old signature gets one press that fixes it (mytop-project/tracker#774).
+            val replacements = runCatching { PluginUpdateCheck(this).replacements(installed) }
+            installed.map { factsOf(it, replacements) }
+        }, failed = {
+            if (generation == listGeneration) {
+                emptyState.setText(R.string.plugin_installed_load_failed)
+                emptyState.visibility = View.VISIBLE
+                retryInstalledCores.visibility = View.VISIBLE
+                selectPrimaryAction()
+            }
         }) { cards ->
             if (generation == listGeneration) showPlugins(cards, requestedPackage)
         }
@@ -172,7 +222,9 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun showPlugins(cards: List<CardFacts>, requestedPackage: String?) {
         list.removeAllViews()
+        emptyState.setText(if (requestedPackage == null) R.string.trust_empty else R.string.trust_requested_missing)
         emptyState.visibility = if (cards.isEmpty()) View.VISIBLE else View.GONE
+        if (cards.isEmpty() && requestedPackage != null) openCatalogButton.requestFocus()
         // Showing one plugin (just installed) is not the place for the updates of the others.
         if (requestedPackage == null) renderUpdates(cards.map { it.plugin }) else updatesPanel.visibility = View.GONE
         // Builds of one line are one card, newest first; cards come sorted that way already.
@@ -198,7 +250,30 @@ class PluginTrustActivity : EnginehostActivity() {
      */
     private fun renderUpdates(installed: List<InstalledPlugin>) {
         val generation = ++updatesGeneration
-        Async.load(this, work = { runCatching { PluginUpdateCheck(this).pending() }.getOrDefault(emptyList()) }) { pending ->
+        updatesPanel.removeAllViews()
+        updatesPanel.visibility = View.VISIBLE
+        val loading = layoutInflater.inflate(R.layout.item_group_heading, updatesPanel, false) as TextView
+        loading.setText(R.string.plugin_updates_loading)
+        loading.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        updatesPanel.addView(loading)
+        Async.load(this, work = { PluginUpdateCheck(this).pending(installed) }, failed = {
+            if (generation == updatesGeneration) {
+                updatesPanel.removeAllViews()
+                updatesPanel.visibility = View.VISIBLE
+                val row = layoutInflater.inflate(R.layout.item_release_build, updatesPanel, false)
+                row.findViewById<TextView>(R.id.buildLabel).setText(R.string.plugin_updates_load_failed)
+                val retry = row.findViewById<Button>(R.id.buildInstallButton).apply {
+                    setText(R.string.plugin_updates_load_retry)
+                    setOnClickListener {
+                        isEnabled = false
+                        focusUpdatesAfterFailure = true
+                        render()
+                    }
+                }
+                updatesPanel.addView(row)
+                focusUpdateAction(retry)
+            }
+        }) { pending ->
             if (generation == updatesGeneration) showUpdates(pending, installed)
         }
     }
@@ -206,7 +281,10 @@ class PluginTrustActivity : EnginehostActivity() {
     private fun showUpdates(pending: List<AvailablePlugin>, installed: List<InstalledPlugin>) {
         updatesPanel.removeAllViews()
         updatesPanel.visibility = if (pending.isEmpty()) View.GONE else View.VISIBLE
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) {
+            focusUpdatesAfterFailure = false
+            return
+        }
         val heading = layoutInflater.inflate(R.layout.item_group_heading, updatesPanel, false) as TextView
         heading.setText(R.string.updates_heading)
         updatesPanel.addView(heading)
@@ -224,6 +302,7 @@ class PluginTrustActivity : EnginehostActivity() {
             )
             val button = row.findViewById<Button>(R.id.buildInstallButton)
             button.setText(R.string.update)
+            button.isEnabled = !updating
             buttons += button
             updatesPanel.addView(row)
             update to button
@@ -232,6 +311,7 @@ class PluginTrustActivity : EnginehostActivity() {
         // there is anything to update.
         val all = (layoutInflater.inflate(R.layout.item_primary_button, updatesPanel, false) as Button).also {
             it.setText(R.string.update_all)
+            it.isEnabled = !updating
             updatesPanel.addView(it)
             buttons += it
         }
@@ -240,16 +320,33 @@ class PluginTrustActivity : EnginehostActivity() {
         // Home's "N core updates" opens here for the updates, which sit under every installed card (about sixty after
         // Update all), so it read as the approvals list (BlueStacks rig, 2026-11-27, mytop-project/tracker#967). Focus
         // brings Update all into view, once: a redraw after installing does not pull the pad back.
-        if (intent.getBooleanExtra(EXTRA_UPDATES, false) && !updatesFocused) {
+        focusUpdateAction(all)
+    }
+
+    private fun focusUpdateAction(button: Button) {
+        val focusOnOpen = intent.getBooleanExtra(EXTRA_UPDATES, false) && !updatesFocused
+        if (button.isEnabled && (focusOnOpen || focusUpdatesAfterFailure) && button.requestFocus()) {
             updatesFocused = true
-            all.requestFocus()
+            focusUpdatesAfterFailure = false
         }
     }
 
     /** Installs [updates] one after another, after the warning when any cannot run sandboxed. */
     private fun runUpdates(updates: List<AvailablePlugin>, buttons: List<Button>, pressed: Button) {
-        if (updating) return
-        UnsandboxedWarning.beforeInstall(this, updates, proceed = { installUpdates(updates, buttons, pressed) }, cancel = {})
+        confirmUpdate(updates) { installUpdates(updates, buttons, pressed) }
+    }
+
+    private fun confirmUpdate(updates: List<AvailablePlugin>, proceed: () -> Unit) {
+        if (confirmingUpdate) return
+        if (updating) {
+            Toast.makeText(this, R.string.plugin_change_in_progress, Toast.LENGTH_SHORT).show()
+            return
+        }
+        confirmingUpdate = true
+        UnsandboxedWarning.beforeInstall(this, updates, proceed = {
+            confirmingUpdate = false
+            proceed()
+        }, cancel = { confirmingUpdate = false })
     }
 
     /** Installs [updates] one after another, then redraws; the button pressed says what is happening. */
@@ -259,24 +356,39 @@ class PluginTrustActivity : EnginehostActivity() {
         buttons.forEach { it.isEnabled = false }
         pressed.setText(R.string.updating)
         Async.load(this, work = {
-            var failed = 0
-            var lastError = ""
-            updates.forEach { update ->
-                runCatching { PluginInstaller.installQuietly(this, update) }.onFailure {
-                    failed++
-                    lastError = ErrorText.of(this, it, R.string.core_install_failed)
-                }
+            updates.mapNotNull { update ->
+                val error = runCatching { PluginInstaller.installQuietly(this, update) }.exceptionOrNull()
+                    ?: return@mapNotNull null
+                val name = update.manifest.component?.let { EngineNames.component(this, it) } ?: lineName(update.info)
+                getString(R.string.update_failure_entry, name, ErrorText.of(this, error, R.string.core_install_failed))
             }
-            failed to lastError
-        }) { (failed, lastError) ->
+        }, failed = { error ->
             updating = false
-            if (failed > 0) {
-                Toast.makeText(
-                    this, getString(R.string.updates_done, updates.size - failed, failed, lastError), Toast.LENGTH_LONG,
-                ).show()
+            showUpdateFailureAndRefresh(ErrorText.of(this, error, R.string.core_install_failed))
+        }) { failures ->
+            updating = false
+            if (failures.isNotEmpty()) {
+                showUpdateFailureAndRefresh(getString(R.string.updates_done, updates.size - failures.size, failures.size, failures.joinToString("\n")))
+            } else {
+                val message = resources.getQuantityString(R.plurals.updates_succeeded, updates.size, updates.size)
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                render()
             }
-            render()
         }
+    }
+
+    private fun showUpdateFailureAndRefresh(message: String) {
+        Sheet(this).message(message).choice(R.string.close) {}
+            .onDismiss {
+                if (!isFinishing && !isDestroyed) {
+                    focusUpdatesAfterFailure = true
+                    render()
+                }
+            }.show()
+    }
+
+    private fun showPluginChangeFailure(message: String) {
+        Sheet(this).message(message).choice(R.string.close) {}.show()
     }
 
     /** One card per line (#620 E5): its newest build, with the older ones folded beneath. */
@@ -320,6 +432,7 @@ class PluginTrustActivity : EnginehostActivity() {
         card.findViewById<TextView>(R.id.trustState).apply {
             val line = when {
                 legacyRefused && facts.reinstall != null -> getString(R.string.trust_state_legacy_reinstall)
+                facts.replacementLookupFailed -> getString(R.string.plugin_replacement_lookup_failed)
                 legacyRefused -> getString(R.string.trust_state_legacy)
                 state == PluginTrustState.APPROVED -> null
                 else -> getString(stateLabel(state, change))
@@ -338,6 +451,12 @@ class PluginTrustActivity : EnginehostActivity() {
         // Only the buttons that apply: Approve while the build waits; Deny is in Details; Remove always.
         card.findViewById<Button>(R.id.approveButton).apply {
             val replacement = facts.reinstall
+            if (facts.replacementLookupFailed) {
+                setText(R.string.plugin_updates_load_retry)
+                visibility = View.VISIBLE
+                setOnClickListener { render() }
+                return@apply
+            }
             if (legacyRefused && replacement != null) {
                 // The one press for a core that will not start: the catalog's build in its place.
                 setText(R.string.reinstall)
@@ -357,16 +476,42 @@ class PluginTrustActivity : EnginehostActivity() {
     }
 
     private fun approve(plugin: InstalledPlugin) {
-        trust.approve(plugin)
+        try {
+            trust.approve(plugin)
+        } catch (error: RuntimeException) {
+            val message = ErrorText.of(this, error, R.string.plugin_approval_failed)
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
         // The launch that stopped here resumes only if the game now
         // resolves to this core; finding out reads bundles.
-        Async.load(this, work = { runCatching { GameRunner.pendingLaunchFor(this@PluginTrustActivity, plugin) }.getOrNull() }) { pending ->
+        val request = intent
+        val requestId = request.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        Async.load(this, work = {
+            if (request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
+                GameRunner.pendingLaunchFor(this, plugin, requestId)
+            } else null
+        }, failed = {
+            if (intent === request) {
+                showApprovalWithoutLaunch()
+                render()
+            }
+        }) { matching ->
+            if (intent !== request) return@load
+            val pending = matching?.let { PendingPluginLaunchStore(this).take(it) }
             if (pending != null) {
                 GameRunner.resume(this@PluginTrustActivity, pending)
                 finish()
             } else {
+                showApprovalWithoutLaunch()
                 render()
             }
+        }
+    }
+
+    private fun showApprovalWithoutLaunch() {
+        if (intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) {
+            findViewById<TextView>(R.id.trustIntro).setText(R.string.trust_approved_launch_again)
         }
     }
 
@@ -376,31 +521,54 @@ class PluginTrustActivity : EnginehostActivity() {
      * re-signed replaces the old copy as part of the install; a newer one sits beside it until the
      * old one is removed here.
      */
-    private fun reinstall(plugin: InstalledPlugin, replacement: AvailablePlugin, button: Button) {
-        if (updating) return
-        UnsandboxedWarning.beforeInstall(this, listOf(replacement), proceed = {
+    private fun reinstall(plugin: InstalledPlugin, replacement: AvailablePlugin, button: Button? = null) {
+        confirmUpdate(listOf(replacement)) {
             updating = true
-            button.isEnabled = false
-            button.setText(R.string.reinstalling)
+            if (button == null) {
+                Toast.makeText(this, R.string.reinstalling, Toast.LENGTH_SHORT).show()
+            } else {
+                button.isEnabled = false
+                button.setText(R.string.reinstalling)
+            }
             Async.load(this, work = {
                 runCatching {
-                    PluginInstaller.installQuietly(this, replacement)
-                    PluginRegistry.uninstall(this, plugin)
+                    val installed = PluginInstaller.installQuietly(this, replacement)
+                    runCatching {
+                        installed.directory.canonicalFile == plugin.directory.canonicalFile ||
+                            PluginRegistry.uninstall(this, plugin)
+                    }.getOrDefault(false)
                 }
             }) { result ->
                 updating = false
-                result.exceptionOrNull()?.let {
-                    Toast.makeText(this, ErrorText.of(this, it, R.string.core_install_failed), Toast.LENGTH_LONG).show()
-                }
+                val message = result.fold(
+                    onSuccess = { removed -> if (removed) null else getString(R.string.plugin_replacement_cleanup_failed) },
+                    onFailure = { ErrorText.of(this, it, R.string.core_install_failed) },
+                )
+                if (message != null) showPluginChangeFailure(message)
+                else Toast.makeText(this, R.string.plugin_reinstalled, Toast.LENGTH_SHORT).show()
                 render()
             }
-        }, cancel = {})
+        }
     }
 
     private fun remove(plugin: InstalledPlugin, button: View) {
+        if (updating || confirmingUpdate) {
+            Toast.makeText(this, R.string.plugin_change_in_progress, Toast.LENGTH_SHORT).show()
+            return
+        }
         // Removing deletes the bundle's whole tree: off the main thread.
+        updating = true
         button.isEnabled = false
-        Async.load(this, work = { runCatching { PluginRegistry.uninstall(this@PluginTrustActivity, plugin) } }) { render() }
+        Async.load(this, work = { runCatching { PluginRegistry.uninstall(this, plugin) } }) { removed ->
+            updating = false
+            if (removed.getOrDefault(false).not()) {
+                val message = removed.exceptionOrNull()?.let {
+                    ErrorText.of(this, it, R.string.plugin_remove_failed)
+                } ?: getString(R.string.plugin_remove_failed)
+                showPluginChangeFailure(message)
+            }
+            render()
+        }
     }
 
     /** What a build is and who signed it, and Deny: one sheet instead of an inline block (#620 E5). */
@@ -417,12 +585,28 @@ class PluginTrustActivity : EnginehostActivity() {
                     "${getString(R.string.signer_label)}: ${plugin.signerIdentity.ifBlank { "-" }}",
                 ) + listOfNotNull(
                     plugin.source?.describe()?.let { "${getString(R.string.built_from_label)}: $it" },
+                    getString(R.string.plugin_replacement_lookup_failed).takeIf { facts.replacementLookupFailed },
+                    facts.reinstall?.let { getString(R.string.trust_state_legacy_reinstall) },
                     // #887: the person is told the signing key changed; a notice, never a gate.
                     trust.keyChange(plugin)?.let { (old, new) -> getString(R.string.signing_key_changed, old.take(8), new.take(8)) },
                 )).joinToString("\n"),
             )
+        if (facts.replacementLookupFailed) {
+            sheet.choice(R.string.plugin_updates_load_retry) { render() }
+        }
+        facts.reinstall?.let { replacement ->
+            sheet.choice(R.string.reinstall) { reinstall(plugin, replacement) }
+        }
         if (!facts.legacyRefused && facts.state != PluginTrustState.DENIED && plugin.signerIdentity.isNotBlank()) {
-            sheet.choice(R.string.deny, Sheet.Tone.DANGER) { trust.deny(plugin); render() }
+            sheet.choice(R.string.deny, Sheet.Tone.DANGER) {
+                try {
+                    trust.deny(plugin)
+                } catch (error: RuntimeException) {
+                    val message = ErrorText.of(this, error, R.string.plugin_denial_failed)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+                render()
+            }
         }
         sheet.choice(R.string.close) {}
         sheet.show()
@@ -532,12 +716,13 @@ class PluginTrustActivity : EnginehostActivity() {
          * brings the whole Cores list forward: opening a one-core screen on
          * top of it left the page listing only the updated core until Back.
          */
-        fun afterInstall(context: Context, installed: InstalledPlugin, resumesLaunch: Boolean = false): Intent =
+        fun afterInstall(context: Context, installed: InstalledPlugin, resumesLaunch: Boolean, requestId: String?): Intent =
             if (PluginTrustStore(context).isApproved(installed)) {
                 Intent(context, PluginTrustActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             } else {
                 Intent(context, PluginTrustActivity::class.java).putExtra(EXTRA_BUNDLE, installed.bundleId)
             }.putExtra(PendingPluginLaunchStore.EXTRA_RESUMES, resumesLaunch)
+                .putExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID, requestId)
     }
 }

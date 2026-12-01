@@ -22,10 +22,13 @@ import java.io.File
  * as droidtop can open a scan rooted at a folder they already know about.
  */
 class GameScanActivity : EnginehostActivity() {
-    /** The first result once there is one; choosing a folder before that. */
+    /** The first result once there is one; otherwise the available scan control. */
     override fun primaryAction(): View? =
         findViewById<View>(R.id.gameGrid)?.takeIf { ::browser.isInitialized && browser.shownRows().isNotEmpty() }
-            ?: findViewById(R.id.chooseScanFolderButton)
+            ?: findViewById<View>(R.id.retryLibraryLoad)?.takeIf { it.isShown && it.isEnabled }
+            ?: findViewById<View>(R.id.clearLibrarySearchAndFilters)?.takeIf { it.isShown }
+            ?: findViewById<View>(R.id.cancelScanButton)?.takeIf { it.isShown && it.isEnabled }
+            ?: findViewById<View>(R.id.chooseScanFolderButton)?.takeIf { it.isShown && it.isEnabled }
 
     private lateinit var library: GameLibraryStore
     private lateinit var browser: LibraryBrowser
@@ -37,7 +40,11 @@ class GameScanActivity : EnginehostActivity() {
     private lateinit var addAllButton: Button
 
     private var root: String? = null
+    private var restoreFolderError: CharSequence? = null
     private var lastPhase = ScanController.Phase.IDLE
+    private var lastSettledScan: ScanController.State? = null
+    private var addingGames = false
+    private var recentlyAddedPaths = emptySet<String>()
 
     private val observer = ScanController.Observer { state -> onScanState(state) }
 
@@ -53,6 +60,7 @@ class GameScanActivity : EnginehostActivity() {
         progress = findViewById(R.id.scanProgress)
         cancelButton = findViewById(R.id.cancelScanButton)
         addAllButton = findViewById(R.id.addAllButton)
+        val restoredRoot = savedInstanceState?.getString(STATE_SCAN_ROOT)
         browser = LibraryBrowser(
             activity = this,
             library = library,
@@ -61,35 +69,57 @@ class GameScanActivity : EnginehostActivity() {
             filterButton = findViewById<Button>(R.id.gameFilterButton),
             summary = findViewById<TextView>(R.id.gameSummary),
             empty = findViewById<TextView>(R.id.gameEmpty),
-            initial = LibraryFilter(scope = LibraryScope.UNDER_ROOT, sort = SortOrder.NAME),
+            initial = LibraryFilter(scope = LibraryScope.UNDER_ROOT, sort = SortOrder.NAME, root = restoredRoot),
             emptyText = R.string.scan_empty,
+            onReload = { if (::browser.isInitialized) updateAddAll() },
             rowMark = { row ->
                 when {
                     row.kind == FindingKind.ARCHIVE -> 0
-                    row.added -> R.string.scan_added
+                    row.added || row.path in recentlyAddedPaths -> R.string.scan_added
                     else -> R.string.scan_add
                 }
             },
             onLoaded = {
+                if (recentlyAddedPaths.isNotEmpty()) {
+                    recentlyAddedPaths = recentlyAddedPaths - browser.shownRows()
+                        .asSequence()
+                        .filter { it.added && it.path in recentlyAddedPaths }
+                        .map { it.path }
+                        .toSet()
+                }
                 updateAddAll()
                 selectPrimaryAction()
                 refreshHints()
             },
             onOpen = { row -> openRow(row) },
         )
+        savedInstanceState?.let { browser.restoreState(it) }
 
         chooseButton.setOnClickListener { openFolderPickerWhenAllowed() }
-        cancelButton.setOnClickListener { ScanController.stop() }
         addAllButton.setOnClickListener { addShown() }
 
-        val requested = intent.getStringExtra(EXTRA_PATH)?.let { File(it).absoluteFile }?.takeIf { it.isDirectory }
+        val requested = intent.getStringExtra(EXTRA_PATH)?.takeIf(String::isNotBlank)?.let { File(it).absoluteFile }
+        val activeRoot = ScanController.state.root
         when {
             requested != null && savedInstanceState == null -> scanRequested(requested)
-            ScanController.state.root != null -> showRoot(ScanController.state.root!!)
-            else -> Async.load(this, work = { library.lastScanRoot() }) { last ->
+            activeRoot != null -> showRoot(activeRoot)
+            restoredRoot != null -> showRoot(restoredRoot)
+            else -> Async.load(this, work = { library.lastScanRoot() }, failed = { error ->
+                if (root == null) {
+                    restoreFolderError = ErrorText.of(this, error, R.string.scan_restore_folder_failed)
+                    statusText.text = restoreFolderError
+                    statusText.visibility = View.VISIBLE
+                }
+            }) { last ->
                 if (last != null && root == null) showRoot(last)
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SCAN_ROOT, root)
+        browser.saveState(outState)
     }
 
     override fun onResume() {
@@ -142,15 +172,23 @@ class GameScanActivity : EnginehostActivity() {
     }
 
     private fun showRoot(path: String) {
+        if (restoreFolderError != null) {
+            restoreFolderError = null
+            statusText.visibility = View.GONE
+        }
         root = path
         rootLabel.text = path
         rootLabel.visibility = View.VISIBLE
         browser.showRoot(path)
+        updateAddAll()
     }
 
     private fun startScan(folder: File, full: Boolean) {
-        showRoot(folder.path)
-        ScanController.start(this, folder, full)
+        if (ScanController.start(this, folder, full)) {
+            showRoot(folder.path)
+        } else {
+            Toast.makeText(this, R.string.scan_already_running, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openFolderPickerWhenAllowed() {
@@ -185,9 +223,13 @@ class GameScanActivity : EnginehostActivity() {
     /** Everything the pad can do here that is not a row: the scan's own controls, all in one sheet. */
     private fun showScanMenu() {
         val sheet = Sheet(this).title(R.string.scan_menu_title)
-        val running = ScanController.running
-        if (running) {
-            sheet.choice(getString(R.string.scan_cancel), tone = Sheet.Tone.DANGER) { ScanController.stop() }
+        val state = ScanController.state
+        if (state.stopping) {
+            sheet.message(R.string.scan_stopping)
+        } else if (state.phase != ScanController.Phase.IDLE) {
+            sheet.choice(getString(R.string.scan_cancel), tone = Sheet.Tone.DANGER) {
+                ScanController.stop(state.scanId)
+            }
         } else {
             sheet.choice(getString(R.string.scan_menu_choose)) { openFolderPickerWhenAllowed() }
             root?.let { current ->
@@ -201,24 +243,39 @@ class GameScanActivity : EnginehostActivity() {
             }
         }
         val addable = addableRows()
-        if (addable.isNotEmpty()) {
-            sheet.choice(getString(R.string.scan_add_shown, addable.size)) { addShown() }
+        if (!addingGames && addable.isNotEmpty()) {
+            val shownPaths = addable.map { it.path }.toSet()
+            val shownRoot = root
+            sheet.choice(getString(R.string.scan_add_shown, shownPaths.size)) {
+                if (root == shownRoot) addShown(shownPaths)
+            }
         }
         sheet.show()
     }
 
     private fun onScanState(state: ScanController.State) {
+        val changedRoot = state.root != null && state.root != root
+        if (changedRoot) state.root?.let(::showRoot)
         val running = state.phase != ScanController.Phase.IDLE
         chooseButton.isEnabled = !running
         cancelButton.visibility = if (running) View.VISIBLE else View.GONE
+        cancelButton.isEnabled = !state.stopping
+        cancelButton.setOnClickListener { ScanController.stop(state.scanId) }
         progress.visibility = if (running) View.VISIBLE else View.GONE
         val summary = state.summary
         val text = when {
-            state.phase == ScanController.Phase.SCANNING && summary == null ->
+            state.stopping -> getString(R.string.scan_stopping)
+            state.rootUnavailable -> getString(R.string.scan_failed)
+            state.scanFailed -> getString(R.string.scan_run_failed)
+            state.measurementFailed -> getString(R.string.scan_measurement_failed)
+            state.measurementStopped -> getString(R.string.scan_measurement_stopped, state.found, state.measured)
+            state.phase == ScanController.Phase.SCANNING ->
                 getString(R.string.scan_running, state.directoriesExamined, state.found)
             state.phase == ScanController.Phase.MEASURING -> getString(R.string.scan_measuring, state.measured)
-            summary == null -> null
+            summary == null -> restoreFolderError
+            summary.limitReached -> getString(R.string.scan_limit_reached, summary.directoriesExamined, summary.found)
             summary.stoppedEarly -> getString(R.string.scan_stopped, summary.directoriesExamined, summary.found)
+            summary.directoriesExamined == 1 && summary.unreadable > 0 -> getString(R.string.scan_failed)
             summary.unreadable > 0 ->
                 getString(R.string.scan_finished_skipped, summary.directoriesExamined, summary.found, summary.unreadable)
             summary.unchanged > 0 ->
@@ -226,36 +283,78 @@ class GameScanActivity : EnginehostActivity() {
             else -> getString(R.string.scan_finished, summary.directoriesExamined, summary.found)
         }
         statusText.visibility = if (text == null) View.GONE else View.VISIBLE
-        statusText.text = text
-        if (state.root != null && state.root != root) showRoot(state.root)
+        if (statusText.text.toString() != text.orEmpty()) {
+            // Announce phase changes and results without reading every progress count.
+            statusText.accessibilityLiveRegion = if (!running || state.stopping || state.phase != lastPhase) {
+                View.ACCESSIBILITY_LIVE_REGION_POLITE
+            } else {
+                View.ACCESSIBILITY_LIVE_REGION_NONE
+            }
+            statusText.text = text
+        }
         // Results arrive as the scan goes; a settled phase gets one exact reload.
-        if (running) browser.reloadSoon() else if (lastPhase != ScanController.Phase.IDLE) browser.reload()
+        if (running) {
+            browser.reloadSoon()
+        } else if (state.root != null && state !== lastSettledScan) {
+            lastSettledScan = state
+            if (!changedRoot) browser.reload()
+        }
+        if (state.phase != lastPhase && !window.decorView.isInTouchMode) selectPrimaryAction()
         lastPhase = state.phase
     }
 
-    private fun addableRows(): List<GameRow> = browser.shownRows().filter { it.kind == FindingKind.FOLDER && !it.added }
+    private fun addableRows(): List<GameRow> = browser.rowsForCurrentFilter().filter {
+        it.kind == FindingKind.FOLDER && !it.added && it.path !in recentlyAddedPaths
+    }
 
     private fun updateAddAll() {
         val addable = addableRows()
         addAllButton.visibility = if (addable.isEmpty()) View.GONE else View.VISIBLE
-        addAllButton.text = getString(R.string.scan_add_shown, addable.size)
+        addAllButton.isEnabled = !addingGames
+        addAllButton.text = if (addingGames) getString(R.string.scan_adding_games)
+        else getString(R.string.scan_add_shown, addable.size)
     }
 
-    private fun addShown() {
-        val paths = addableRows().map { it.path }
+    private fun addShown(shownPaths: Set<String>? = null) {
+        val paths = addableRows().map { it.path }.filter { shownPaths == null || it in shownPaths }
         if (paths.isEmpty()) return
-        Async.load(this, work = { library.addPaths(paths) }) {
-            Toast.makeText(this, resources.getQuantityString(R.plurals.scan_added_count, paths.size, paths.size), Toast.LENGTH_SHORT).show()
-            browser.reload()
-        }
+        addGames(paths, showConfirmation = true)
     }
 
     /** A row adds its game; one already added opens its own screen. An archive has nothing to add yet. */
     private fun openRow(row: GameRow) {
         when {
             row.kind == FindingKind.ARCHIVE -> Toast.makeText(this, R.string.archive_needs_unpack, Toast.LENGTH_LONG).show()
-            row.added -> startActivity(GameActivity.intent(this, File(row.path)))
-            else -> Async.load(this, work = { library.addPaths(listOf(row.path)) }) { browser.reload() }
+            row.added || row.path in recentlyAddedPaths -> startActivity(GameActivity.intent(this, File(row.path)))
+            else -> addGames(listOf(row.path))
+        }
+    }
+
+    private fun addGames(paths: List<String>, showConfirmation: Boolean = false) {
+        if (addingGames) return
+        addingGames = true
+        updateAddAll()
+        Async.load(this, work = {
+            paths.filter { File(it).isDirectory }.also(library::addPaths)
+        }, failed = { error ->
+            addingGames = false
+            updateAddAll()
+            Toast.makeText(this, ErrorText.of(this, error, R.string.scan_add_failed), Toast.LENGTH_LONG).show()
+        }) { added ->
+            addingGames = false
+            recentlyAddedPaths = recentlyAddedPaths + added
+            updateAddAll()
+            val skipped = paths.size - added.size
+            val message = when {
+                skipped > 0 && added.isNotEmpty() -> getString(R.string.scan_add_partial, added.size, skipped)
+                skipped > 0 -> resources.getQuantityString(R.plurals.scan_add_unavailable, skipped, skipped)
+                showConfirmation -> resources.getQuantityString(R.plurals.scan_added_count, added.size, added.size)
+                else -> null
+            }
+            if (message != null) {
+                Toast.makeText(this, message, if (skipped > 0) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+            }
+            browser.reload()
         }
     }
 
@@ -263,6 +362,7 @@ class GameScanActivity : EnginehostActivity() {
         const val ACTION_SCAN = EnginehostIntents.ACTION_SCAN
         const val EXTRA_PATH = EnginehostIntents.EXTRA_PATH
         private const val REQUEST_SCAN_FOLDER = 40
+        private const val STATE_SCAN_ROOT = "scan.root"
         private const val REQUEST_NATIVE_FILES = 41
     }
 }

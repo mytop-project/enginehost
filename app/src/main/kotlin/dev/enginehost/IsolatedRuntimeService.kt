@@ -236,7 +236,7 @@ class IsolatedRuntimeService : Service() {
                 // Answered while this process can still read its own /proc: after the clamp the
                 // broker would read Enginehost's, and the plugins' static initialisers ask it.
                 dev.enginehost.api.EngineProcess.isIsolated()
-                check(RuntimeSandbox.confineIsolated(sandboxBroker, sandboxLearn)) { "couldn't set up the sandbox" }
+                check(RuntimeSandbox.confineIsolated(sandboxBroker, sandboxLearn)) { RuntimeSandbox.STARTUP_ERROR }
             }
             val loaded = loadEnginePluginFromInMemoryDex(dexBuffers, entrypointClass, nativeLibraryFdsByName, classLoader)
             resourceHandles += loaded.resourceHandles
@@ -268,27 +268,43 @@ class IsolatedRuntimeService : Service() {
         override fun pixelHeight(): Int = stepDriven?.pixelHeight() ?: 0
 
         /** The host's own frame buffer (docs/engine-sandbox.md "Audio" precedent); see the AIDL doc comment. */
-        override fun setFrameBuffer(buffer: ParcelFileDescriptor) {
+        override fun setFrameBuffer(buffer: ParcelFileDescriptor, width: Int, height: Int) {
             heldFds += buffer
+            frameWidth = width
+            frameHeight = height
             frameBufferFd = buffer
         }
 
         private var frameBufferFd: ParcelFileDescriptor? = null
+        private var frameWidth = 0
+        private var frameHeight = 0
         private var frameScratch: IntArray = IntArray(0)
         private var frameBytes: ByteArray = ByteArray(0)
 
-        override fun step(): Int = runCatching {
+        override fun step(): Int {
             // An engine that ends with exit() (ONScripter's quit, for one)
             // ends the game, not the process: see IsolatedVfs.engineExited.
-            if (IsolatedVfs.engineExited) return@runCatching -1
-            val driven = stepDriven ?: return@runCatching -1
+            if (IsolatedVfs.engineExited) return -1
+            val driven = stepDriven ?: return -1
             val width = driven.pixelWidth()
             val height = driven.pixelHeight()
-            if (frameScratch.size != width * height) frameScratch = IntArray(width * height)
-            val band = driven.step(frameScratch)
-            if (band > 0) writeChangedRows(width, band)
-            band
-        }.onFailure { Log.e(TAG, "step failed", it) }.getOrDefault(-1)
+            check(frameBufferFd != null && width == frameWidth && height == frameHeight) {
+                "The isolated game changed its picture size after startup"
+            }
+            val band = runCatching {
+                if (frameScratch.size != width * height) frameScratch = IntArray(width * height)
+                driven.step(frameScratch)
+            }.onFailure { Log.e(TAG, "step failed", it) }.getOrDefault(-1)
+            if (band > 0) {
+                try {
+                    writeChangedRows(width, band)
+                } catch (error: Exception) {
+                    Log.e(TAG, "Could not transfer isolated frame rows", error)
+                    throw IllegalStateException("Could not transfer the isolated game's picture")
+                }
+            }
+            return band
+        }
 
         /**
          * Copies the rows [band] says changed into [frameBufferFd] at
@@ -299,9 +315,10 @@ class IsolatedRuntimeService : Service() {
          * path" -- see the AIDL doc comment on setFrameBuffer).
          */
         private fun writeChangedRows(width: Int, band: Int) {
-            val fd = frameBufferFd ?: return
+            val fd = checkNotNull(frameBufferFd)
             val top = band ushr 16
             val rows = band and 0xffff
+            check(rows > 0 && top + rows <= frameHeight) { "Invalid changed frame rows" }
             val byteLength = rows * width * 4
             if (frameBytes.size < byteLength) frameBytes = ByteArray(byteLength)
             ByteBuffer.wrap(frameBytes, 0, byteLength).order(ByteOrder.nativeOrder())
@@ -310,7 +327,7 @@ class IsolatedRuntimeService : Service() {
             var done = 0
             while (done < byteLength) {
                 val n = Os.pwrite(fd.fileDescriptor, frameBytes, done, byteLength - done, byteOffset + done)
-                if (n <= 0) break
+                check(n > 0) { "Incomplete frame buffer write" }
                 done += n
             }
         }

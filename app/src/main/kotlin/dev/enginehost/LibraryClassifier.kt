@@ -71,25 +71,29 @@ class SupportResolver(private val context: Context) {
 object LibraryClassifier {
     private const val BATCH = 200
 
-    /** Classifies up to a batch of waiting games; true when it changed anything worth redrawing. */
-    fun classifyPending(context: Context): Boolean {
+    data class Pass(val changed: Boolean, val nextAfter: String?)
+
+    /** Classifies a batch and returns a cursor if another batch may be waiting. */
+    @Synchronized
+    fun classifyPending(context: Context, after: String?): Pass {
         val library = GameLibraryStore(context)
-        val waiting = library.unclassified(BATCH)
-        if (waiting.isEmpty()) return false
-        val analyzer = FolderAnalyzer(EngineRegistryStore.rows(context))
+        val analyzer by lazy { FolderAnalyzer(EngineRegistryStore.rows(context)) }
+        val waiting = library.unclassified(BATCH + 1, after)
         var changed = false
-        for (path in waiting) {
+        for (path in waiting.take(BATCH)) {
             val folder = File(path)
-            // Storage that is not mounted right now says nothing about the game; ask again later.
             if (!folder.isDirectory) continue
-            val finding = fromConfig(context, folder) ?: runCatching {
-                // Unscreened: the same detection Play runs on a folder without a config, wrapper folder included.
-                analyzer.analyze(folder, DirEntries.list(folder).orEmpty(), 0L, screened = false)
-            }.getOrNull()
-            library.classify(path, finding)
-            changed = true
+            var finding = fromConfig(context, folder)
+            if (finding == null) {
+                val entries = DirEntries.list(folder) ?: continue
+                val analysis = runCatching { analyzer.analyze(folder, entries, 0L, screened = false) }
+                if (analysis.isFailure) continue
+                finding = analysis.getOrNull()
+            }
+            if (library.classify(path, finding)) changed = true
         }
-        return changed
+        val nextAfter = if (waiting.size > BATCH) waiting[BATCH - 1] else null
+        return Pass(changed, nextAfter)
     }
 
     /** A game's own config (its folder's enginehost.json, else Game setup's) is what Play runs, so it is also what the library says. */

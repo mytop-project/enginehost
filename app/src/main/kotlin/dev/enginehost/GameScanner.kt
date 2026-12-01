@@ -129,6 +129,7 @@ class GameScanner(
         val unchanged: Int,
         val stoppedEarly: Boolean,
         val unreadable: Int,
+        val limitReached: Boolean = false,
     )
 
     /** Called one at a time, from whichever scan thread has something to say. */
@@ -164,10 +165,12 @@ class GameScanner(
         val batchFindings = ArrayList<GameFinding>()
         val batchUnchanged = ArrayList<String>()
         val batchNegatives = ArrayList<Pair<String, Long>>()
+        var writeFailure: Throwable? = null
 
         fun flush() {
             if (batchFindings.isEmpty() && batchUnchanged.isEmpty() && batchNegatives.isEmpty()) return
             runCatching { store.save(runId, batchFindings.toList(), batchUnchanged.toList(), batchNegatives.toList()) }
+                .onFailure { if (writeFailure == null) writeFailure = it }
             batchFindings.clear()
             batchUnchanged.clear()
             batchNegatives.clear()
@@ -175,12 +178,16 @@ class GameScanner(
 
         fun overBatch() = batchFindings.size + batchUnchanged.size + batchNegatives.size >= BATCH
 
-        // Reported on every path through a visit, including the early returns for a
-        // game root, an unreadable folder and an unresolvable path, so the count a
-        // listener hears always matches the folders actually examined. Each thread
-        // reports the value it got, so no multiple of PROGRESS_EVERY is skipped.
-        fun progress(n: Int) {
-            if (n % PROGRESS_EVERY == 0) synchronized(lock) { listener.onProgress(n, foundCount.get()) }
+        val completed = AtomicInteger()
+        var lastProgress = 0
+        fun reportFolderCompleted() {
+            val count = completed.incrementAndGet()
+            if (count % PROGRESS_EVERY == 0) synchronized(lock) {
+                if (count > lastProgress) {
+                    lastProgress = count
+                    listener.onProgress(count, foundCount.get())
+                }
+            }
         }
 
         fun noteGameFolder(dir: File) {
@@ -207,6 +214,16 @@ class GameScanner(
 
         lateinit var submit: (File, Int) -> Unit
 
+        fun reserveFolder(): Boolean {
+            while (!cancelled) {
+                val count = examined.get()
+                if (count >= maxDirectories) break
+                if (examined.compareAndSet(count, count + 1)) return true
+            }
+            stopped.set(true)
+            return false
+        }
+
         fun visit(dir: File, depth: Int) {
             if (cancelled || examined.get() >= maxDirectories) {
                 stopped.set(true)
@@ -216,13 +233,13 @@ class GameScanner(
             if (canonical == null) {
                 // Could not even resolve the path (broken symlink, FUSE hiccup). The scanner still
                 // attempted this folder, so it counts like any other unreadable entry.
-                val n = examined.incrementAndGet()
+                if (!reserveFolder()) return
                 unreadable.incrementAndGet()
-                progress(n)
+                reportFolderCompleted()
                 return
             }
             if (!seen.add(canonical)) return
-            val n = examined.incrementAndGet()
+            if (!reserveFolder()) return
             try {
                 val entries = lister(dir)
                 if (entries == null) {
@@ -242,7 +259,8 @@ class GameScanner(
                     return
                 }
                 if (known.negatives[path] != signature) {
-                    val finding = runCatching { analyzer.analyze(dir, entries, signature) }.getOrNull()
+                    // Let the worker count a failed analysis as unreadable instead of caching a negative result.
+                    val finding = analyzer.analyze(dir, entries, signature)
                     if (finding != null) {
                         foundCount.incrementAndGet()
                         noteGameFolder(dir)
@@ -263,11 +281,18 @@ class GameScanner(
                 collectArchives(dir, entries)
                 if (depth < maxDepth) {
                     for (child in entries) {
-                        if (child.isDirectory && !skipped(child.name, depth)) submit(File(dir, child.name), depth + 1)
+                        if (!child.isDirectory || skipped(child.name, depth)) continue
+                        if (cancelled || examined.get() >= maxDirectories) {
+                            stopped.set(true)
+                            break
+                        }
+                        submit(File(dir, child.name), depth + 1)
                     }
+                } else if (entries.any { it.isDirectory && !skipped(it.name, depth) }) {
+                    stopped.set(true)
                 }
             } finally {
-                progress(n)
+                reportFolderCompleted()
             }
         }
 
@@ -321,11 +346,19 @@ class GameScanner(
             }
         }
         synchronized(lock) { flush() }
-        if (dropped.isNotEmpty()) runCatching { store.remove(dropped) }
-        runCatching { store.finishRun(runId, rootPath, complete = !stopped.get() && !cancelled) }
+        // An incomplete scan cannot safely remove older results or archive rows.
+        fun canPrune() = !stopped.get() && !cancelled && unreadable.get() == 0 && writeFailure == null
+        if (dropped.isNotEmpty() && canPrune()) {
+            runCatching { store.remove(dropped) }.onFailure { writeFailure = it }
+        }
+        store.finishRun(runId, rootPath, complete = canPrune())
+        writeFailure?.let { throw it }
         synchronized(lock) {
             listener.onFinished(
-                Summary(examined.get(), foundCount.get(), unchangedCount.get(), stopped.get() || cancelled, unreadable.get()),
+                Summary(
+                    examined.get(), foundCount.get(), unchangedCount.get(), stopped.get() || cancelled, unreadable.get(),
+                    limitReached = stopped.get() && !cancelled,
+                ),
             )
         }
     }

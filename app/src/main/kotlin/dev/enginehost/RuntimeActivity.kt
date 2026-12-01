@@ -4,6 +4,7 @@ import dev.droidtop.shared.version.Version
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
@@ -48,9 +49,16 @@ class RuntimeActivity : FragmentActivity() {
             intent.getStringExtra(EXTRA_GAME),
         ) { plugin }
     }
+    private val controllerDevices = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = controllers.forgetDevice(deviceId)
+        // An ongoing press may no longer match after the device's inputs change.
+        override fun onInputDeviceChanged(deviceId: Int) = controllers.releaseHeld(deviceId)
+        override fun onInputDeviceRemoved(deviceId: Int) = controllers.forgetDevice(deviceId)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(controllerDevices, null)
         val display = FrameLayout(this)
         setContentView(display)
         val gameFolder = intent.getStringExtra(EXTRA_GAME)?.let(::File)
@@ -104,7 +112,7 @@ class RuntimeActivity : FragmentActivity() {
                         plugin = resolved.plugin,
                     )
                 ) {
-                    return failAndFinish(STARTUP_FAILED + "couldn't set up the sandbox")
+                    return failAndFinish(RuntimeSandbox.STARTUP_ERROR)
                 }
             }
             val instance = loadPlugin(resolved.plugin)
@@ -192,7 +200,7 @@ class RuntimeActivity : FragmentActivity() {
         val sandboxLearn = RuntimeSandbox.learning(resolved.plugin)
         val sandboxBroker = if (RuntimeSandbox.locksDown(resolved.plugin)) {
             RuntimeSandbox.brokerForIsolated(this, resolved.plugin, engineFolder, saveFolder)
-                ?: return failAndFinish(STARTUP_FAILED + "couldn't set up the sandbox")
+                ?: return failAndFinish(RuntimeSandbox.BROKER_STARTUP_ERROR)
         } else {
             null
         }
@@ -240,8 +248,17 @@ class RuntimeActivity : FragmentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         controllers.motion(event) || super.dispatchGenericMotionEvent(event)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus && runtimeStarted) controllers.releaseHeld()
+        super.onWindowFocusChanged(hasFocus)
+    }
+
     override fun onPause() {
-        if (runtimeStarted) callPlugin("pause") { onPause() }
+        if (runtimeStarted) {
+            controllers.releaseHeld()
+            callPlugin("pause") { onPause() }
+        }
         isolatedRuntime?.pause()
         super.onPause()
     }
@@ -250,6 +267,8 @@ class RuntimeActivity : FragmentActivity() {
         super.onStop()
     }
     override fun onDestroy() {
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(controllerDevices)
+        if (runtimeStarted) controllers.releaseHeld()
         callPlugin("destroy") { onDestroy() }
         isolatedRuntime?.destroy()
         isolatedRuntime = null

@@ -40,6 +40,8 @@ abstract class EnginehostActivity : AppCompatActivity() {
 
     /** The view held down by the A press in progress, released and pressed on its up edge. */
     private var pressing: View? = null
+    private var pressingItem: Any? = null
+    private val heldButtons = mutableMapOf<Int, Int>()
 
     /**
      * The action this screen exists for, where the pad starts: Play on a
@@ -173,7 +175,11 @@ abstract class EnginehostActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) return
+        if (!hasFocus) {
+            heldButtons.clear()
+            clearControllerPress()
+            return
+        }
         if (opened) {
             selectPrimaryAction()
         } else {
@@ -199,36 +205,54 @@ abstract class EnginehostActivity : AppCompatActivity() {
 
     private fun owns(keyCode: Int): Boolean =
         keyCode in OWNED_BUTTONS || (destination != null && keyCode in SECTION_BUTTONS) ||
-            (keyCode == KeyEvent.KEYCODE_BUTTON_START && hints().any { it.button == START })
+            (keyCode == KeyEvent.KEYCODE_BUTTON_START && hints().any { it.button == START }) ||
+            (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && hints().any { it.button == SELECT })
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!owns(keyCode)) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount == 0) heldButtons[keyCode] = event.deviceId
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A && event.repeatCount == 0) {
+            clearControllerPress()
             pressing = selection()?.also { it.isPressed = true }
+            pressingItem = (pressing as? AdapterView<*>)?.let { target ->
+                if (!target.isFocused) target.requestFocusFromTouch()
+                selectedItemKey(target)
+            }
         }
         return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (!owns(keyCode)) return super.onKeyUp(keyCode, event)
+        val startedHere = heldButtons[keyCode] == event.deviceId
+        if (!startedHere) {
+            return if (owns(keyCode)) true else super.onKeyUp(keyCode, event)
+        }
+        heldButtons.remove(keyCode)
         if (keyCode in SECTION_BUTTONS) {
             if (!event.isCanceled) step(if (keyCode == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             val target = pressing
-            pressing = null
-            target?.isPressed = false
-            if (target != null && !event.isCanceled) press(target)
+            val item = pressingItem
+            clearControllerPress()
+            if (target != null && !event.isCanceled) press(target, item)
             return true
         }
         val button = when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_X -> "X"
             KeyEvent.KEYCODE_BUTTON_START -> START
+            KeyEvent.KEYCODE_BUTTON_SELECT -> SELECT
             else -> "Y"
         }
-        hints().firstOrNull { it.button == button }?.press?.invoke()
+        if (!event.isCanceled) hints().firstOrNull { it.button == button }?.press?.invoke()
         return true
+    }
+
+    private fun clearControllerPress() {
+        pressing?.isPressed = false
+        pressing = null
+        pressingItem = null
     }
 
     /**
@@ -242,17 +266,21 @@ abstract class EnginehostActivity : AppCompatActivity() {
         return if (window.decorView.isInTouchMode) primaryAction() ?: focused else focused ?: primaryAction()
     }
 
+    private fun selectedItemKey(target: AdapterView<*>): Any? =
+        target.selectedItem?.let { item -> if (item is GameRow) item.path else item }
+
     /**
      * Shows [target] as the selection (leaving touch mode) and presses it.
      * A focused list or grid holds focus itself and selects a row inside, so
      * A presses that row: performClick on the list did nothing, and A on the
      * library grid opened no game (review, 2026-10-16).
      */
-    private fun press(target: View) {
+    private fun press(target: View, item: Any?) {
+        if (!target.isShown || !target.isEnabled) return
         if (!target.isFocused) target.requestFocusFromTouch()
         if (target is AdapterView<*>) {
             val position = target.selectedItemPosition
-            if (position != AdapterView.INVALID_POSITION) {
+            if (position != AdapterView.INVALID_POSITION && item != null && item == selectedItemKey(target)) {
                 target.performItemClick(target.selectedView, position, target.getItemIdAtPosition(position))
             }
             return
@@ -286,6 +314,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
     protected companion object {
         /** A screen's one way to add something (Home's Add games), on the hint row and on Start. */
         const val START = "Start"
+        const val SELECT = "Select"
 
         val OWNED_BUTTONS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y)
 

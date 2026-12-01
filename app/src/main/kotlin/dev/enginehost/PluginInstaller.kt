@@ -2,6 +2,7 @@ package dev.enginehost
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import java.io.File
@@ -26,12 +27,18 @@ object PluginInstaller {
         onError: (String) -> Unit,
         onStarted: (() -> Unit)? = null,
         onStatus: ((InstallStatus) -> Unit)? = null,
+        startError: (() -> String?)? = null,
     ) = UnsandboxedWarning.beforeInstall(
         activity,
         listOf(plugin),
         proceed = {
-            onStarted?.invoke()
-            installWarned(activity, plugin, onError, onStatus)
+            val error = startError?.invoke()
+            if (error != null) {
+                onError(error)
+            } else {
+                onStarted?.invoke()
+                installWarned(activity, plugin, onError, onStatus)
+            }
         },
         cancel = { onError(activity.getString(R.string.unsandboxed_install_cancelled)) },
     )
@@ -42,10 +49,11 @@ object PluginInstaller {
         onError: (String) -> Unit,
         onStatus: ((InstallStatus) -> Unit)?,
     ) {
+        val request = activity.intent
         inFlight(activity) {
             runCatching {
                 val installed = installQuietly(activity, plugin, onStatus)
-                val next = afterInstall(activity, installed)
+                val next = afterInstall(activity, installed, request)
                 Async.onMain(activity) { next() }
             }.onFailure { error ->
                 Async.onMain(activity) { onError(ErrorText.of(activity, error, R.string.core_install_failed)) }
@@ -75,17 +83,25 @@ object PluginInstaller {
      * the game resolves to it, else the trust screen. A launch still pending
      * gets a fresh while to be approved in.
      */
-    private fun afterInstall(activity: Activity, installed: InstalledPlugin): () -> Unit {
+    private fun afterInstall(activity: Activity, installed: InstalledPlugin, request: Intent): () -> Unit {
         val store = PendingPluginLaunchStore(activity)
-        store.touch()
-        val resume = runCatching { GameRunner.pendingLaunchFor(activity, installed) }.getOrNull()
-        val stillPending = resume == null && store.peek() != null
+        val requestId = request.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+        val canResume = request.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)
+        val matching = runCatching {
+            store.peek()?.takeIf { canResume && it.requestId == requestId && GameRunner.resolvesWith(activity, it, installed) }
+        }.getOrNull()
+        val approved = PluginTrustStore(activity).isApproved(installed)
         return {
+            val current = matching?.takeIf { activity.intent === request }
+            val resume = current?.takeIf { approved }?.let(store::take)
             if (resume != null) {
                 GameRunner.resume(activity, resume)
-                if (activity.intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)) activity.finish()
+                activity.finish()
             } else {
-                activity.startActivity(PluginTrustActivity.afterInstall(activity, installed, stillPending))
+                val stillPending = current != null && !approved && store.touch(current)
+                if (activity.intent === request) {
+                    activity.startActivity(PluginTrustActivity.afterInstall(activity, installed, stillPending, current?.requestId))
+                }
             }
         }
     }
@@ -99,12 +115,13 @@ object PluginInstaller {
      * prompt as a downloaded one -- picking it locally buys no extra privilege.
      */
     fun installFromFile(activity: Activity, uri: Uri, onError: (String) -> Unit) {
+        val request = activity.intent
         inFlight(activity) {
             runCatching {
                 val archive = copyIn(activity, uri)
                 val installed = EngineBundleInstaller.install(activity, archive)
                 archive.delete()
-                val next = afterInstall(activity, installed)
+                val next = afterInstall(activity, installed, request)
                 Async.onMain(activity) { UnsandboxedWarning.afterFileInstall(activity, installed) { next() } }
             }.onFailure { error ->
                 Async.onMain(activity) { onError(ErrorText.of(activity, error, R.string.core_install_failed)) }

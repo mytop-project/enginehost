@@ -5,6 +5,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
+import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -60,10 +61,34 @@ import java.util.WeakHashMap
  * or its own `InputQueue`, which takes events from the looper rather than
  * from the view hierarchy. No installed plugin is built that way.
  */
-class RuntimeInputTap(private val activity: Activity) {
-    private val combo = HostMenuCombo(HostMenuHotkeyStore(activity).combo())
+class RuntimeInputTap(private val activity: Activity) : InputManager.InputDeviceListener {
+    private val customCombo = HostMenuHotkeyStore(activity).customCombo()
+    private val combos = mutableMapOf<Int, HostMenuCombo>()
     private val profiles = ControllerProfileStore(activity)
     private val cache = mutableMapOf<Int, ControllerProfile>()
+    private val pressedProfiles = mutableMapOf<Pair<Int, Int>, ControllerProfile>()
+
+    override fun onInputDeviceAdded(deviceId: Int) = forgetDevice(deviceId)
+    override fun onInputDeviceRemoved(deviceId: Int) = forgetDevice(deviceId)
+    override fun onInputDeviceChanged(deviceId: Int) {
+        cache.remove(deviceId)
+    }
+
+    private fun forgetDevice(deviceId: Int) {
+        cache.remove(deviceId)
+        combos.remove(deviceId)
+        pressedProfiles.keys.removeAll { (device, _) -> device == deviceId }
+    }
+
+    internal fun clearDevices() {
+        cache.clear()
+        combos.clear()
+        pressedProfiles.clear()
+    }
+
+    internal fun refreshProfiles() {
+        cache.clear()
+    }
 
     private val bindings = ControllerBindingStore(activity, HostMenu.scopeOf(activity), HostMenu.gameOf(activity))
 
@@ -106,16 +131,33 @@ class RuntimeInputTap(private val activity: Activity) {
             if (HostBack.opensMenu(event.keyCode, event.action, event.isCanceled)) HostMenu.show(activity)
             return null
         }
-        if (!event.isControllerInput()) return event
-        val corrected = profile(event.deviceId).apply(event)
+        val physicalKey = event.deviceId to event.keyCode
+        val pressedProfile = pressedProfiles[physicalKey]
+        if (pressedProfile == null && !event.isControllerInput()) return event
+        val padProfile = when {
+            event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 ->
+                profile(event.deviceId).also { pressedProfiles[physicalKey] = it }
+            event.action == KeyEvent.ACTION_UP -> pressedProfiles.remove(physicalKey) ?: profile(event.deviceId)
+            else -> pressedProfile ?: profile(event.deviceId)
+        }
+        val corrected = padProfile.apply(event)
+        // Setup records physical key codes. The built-in shortcut uses the normalized labels.
+        val shortcutKey = if (customCombo == null) corrected.keyCode else event.keyCode
+        val combo = combos.getOrPut(event.deviceId) {
+            HostMenuCombo(customCombo ?: HostMenuHotkeyStore.DEFAULT_COMBO)
+        }
         val verdict = when (corrected.action) {
-            KeyEvent.ACTION_DOWN -> combo.down(corrected.keyCode)
-            KeyEvent.ACTION_UP -> combo.up(corrected.keyCode)
+            KeyEvent.ACTION_DOWN -> combo.down(shortcutKey, repeated = event.repeatCount > 0)
+            KeyEvent.ACTION_UP -> combo.up(shortcutKey)
             else -> HostMenuCombo.Verdict.Pass
         }
         return when (verdict) {
             is HostMenuCombo.Verdict.Open -> {
-                verdict.stuck.forEach { forward(release(corrected, it)) }
+                verdict.stuck.forEach { key ->
+                    val heldProfile = pressedProfiles[event.deviceId to key] ?: padProfile
+                    val deliveredKey = if (customCombo == null) key else heldProfile.keys[key] ?: key
+                    forward(release(corrected, deliveredKey))
+                }
                 HostMenu.show(activity)
                 null
             }
@@ -138,7 +180,7 @@ class RuntimeInputTap(private val activity: Activity) {
  */
 private class HostWindowCallback(
     private val delegate: Window.Callback,
-    private val tap: RuntimeInputTap,
+    val tap: RuntimeInputTap,
 ) : Window.Callback {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -154,13 +196,15 @@ private class HostWindowCallback(
         if (!onward.isControllerInput()) return delegate.dispatchKeyEvent(onward)
         return when {
             onward.action == KeyEvent.ACTION_DOWN && onward.repeatCount == 0 -> {
-                presses.down(onward.keyCode)
+                presses.down(onward.keyCode, onward.deviceId)
                 delegate.dispatchKeyEvent(onward)
             }
             onward.action == KeyEvent.ACTION_UP -> {
                 // A held release is delivered later as a copy: the framework may reuse this one.
                 var answer = true
-                val now = presses.up(onward.keyCode, KeyEvent(onward)) { answer = delegate.dispatchKeyEvent(it) }
+                val now = presses.up(onward.keyCode, KeyEvent(onward), onward.deviceId) {
+                    answer = delegate.dispatchKeyEvent(it)
+                }
                 if (now) answer else true
             }
             else -> delegate.dispatchKeyEvent(onward)
@@ -445,6 +489,7 @@ internal class RuntimeLoadingNotice(private val activity: Activity) {
  */
 object RuntimeInputInstaller : Application.ActivityLifecycleCallbacks {
     private val noticed = WeakHashMap<Activity, Boolean>()
+    private val listening = mutableMapOf<Activity, RuntimeInputTap>()
 
     private fun isGame(activity: Activity) = activity.intent?.hasExtra(RuntimeActivity.EXTRA_PLUGIN_BUNDLE) == true
 
@@ -464,6 +509,14 @@ object RuntimeInputInstaller : Application.ActivityLifecycleCallbacks {
     // setContentView clears the content, and runs after Created.
     override fun onActivityStarted(activity: Activity) {
         install(activity)
+        if (isGame(activity)) {
+            val tap = (activity.window?.callback as? HostWindowCallback)?.tap
+            val manager = activity.getSystemService(InputManager::class.java)
+            if (tap != null && manager != null && activity !in listening) {
+                manager.registerInputDeviceListener(tap, Handler(Looper.getMainLooper()))
+                listening[activity] = tap
+            }
+        }
         if (isGame(activity) && noticed.put(activity, true) == null) {
             // RuntimeActivity puts up its own cover; an engine's own Activity gets the one the
             // factory read for it, before the notice, so the bar knows it is covered.
@@ -473,13 +526,18 @@ object RuntimeInputInstaller : Application.ActivityLifecycleCallbacks {
     }
     override fun onActivityResumed(activity: Activity) {
         if (!isGame(activity)) return
+        listening[activity]?.refreshProfiles()
         RuntimeWatchdog.inFront = true
         RuntimeWatchdog.start(activity, activity.intent?.getStringExtra(RuntimeActivity.EXTRA_GAME))
     }
     override fun onActivityPaused(activity: Activity) {
         if (isGame(activity)) RuntimeWatchdog.inFront = false
     }
-    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) {
+        val tap = listening.remove(activity) ?: return
+        activity.getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(tap)
+        tap.clearDevices()
+    }
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
 }

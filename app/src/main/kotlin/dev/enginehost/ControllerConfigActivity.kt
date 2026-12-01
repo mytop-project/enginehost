@@ -49,7 +49,7 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
      * Null means no capture is open.
      */
     private var hotkeyCapture: LinkedHashSet<Int>? = null
-    private val hotkeyHeld = mutableSetOf<Int>()
+    private val hotkeyHeld = mutableSetOf<Pair<Int, Int>>()
 
     /** null = the global map every engine inherits from. */
     private var scope: String? = null
@@ -334,6 +334,11 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
     private fun scopeName(id: String?): String =
         if (id == null) getString(R.string.all_engines) else installedScopes.firstOrNull { it.first == id }?.second ?: id
 
+    override fun onStop() {
+        super.onStop()
+        if (capturing != null || hotkeyCapture != null) cancelCapture()
+    }
+
     private fun cancelCapture() {
         capturing = null
         hotkeyCapture = null
@@ -361,12 +366,17 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
             if (!event.isControllerInput()) return@let
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount != 0 || hotkeyHeld.any { (device, _) -> device != event.deviceId }) return true
                     pending += event.keyCode
-                    hotkeyHeld += event.keyCode
+                    hotkeyHeld += event.deviceId to event.keyCode
                     render()
                 }
                 KeyEvent.ACTION_UP -> {
-                    hotkeyHeld -= event.keyCode
+                    if (!hotkeyHeld.remove(event.deviceId to event.keyCode)) return true
+                    if (event.isCanceled) {
+                        cancelCapture()
+                        return true
+                    }
                     if (hotkeyHeld.isEmpty()) {
                         if (pending.isNotEmpty()) hotkeys.setCombo(pending.toSet())
                         hotkeyCapture = null
@@ -389,7 +399,9 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         val target = capturing
         if (target != null && event.isControllerInput()) {
-            val range = capturableRanges(event.deviceId).maxByOrNull { abs(event.getAxisValue(it.axis)) }
+            val range = capturableRanges(event.deviceId)
+                .filter { event.canReadControllerAxis(it.axis) }
+                .maxByOrNull { abs(event.getAxisValue(it.axis)) }
             val value = range?.let { event.getAxisValue(it.axis) } ?: 0f
             if (range != null && abs(value) >= CAPTURE_THRESHOLD) {
                 store.set(target, ControllerBinding.Axis(range.axis, capturedDirection(target, value)))
@@ -428,7 +440,13 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
     }
 
     override fun onInputDeviceAdded(deviceId: Int) = render()
-    override fun onInputDeviceRemoved(deviceId: Int) = render()
+    override fun onInputDeviceRemoved(deviceId: Int) {
+        if (hotkeyHeld.any { (heldDevice, _) -> heldDevice == deviceId }) {
+            cancelCapture()
+        } else {
+            render()
+        }
+    }
     override fun onInputDeviceChanged(deviceId: Int) = render()
 
     companion object {

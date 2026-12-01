@@ -38,16 +38,10 @@
             android:text="@string/catalog_title"
             android:textAppearance="@style/TextAppearance.Enginehost.ScreenTitle" />
 
-        <TextView
-            android:id="@+id/statusText"
+        <Space
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="@dimen/eh_space_m"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:text="@string/catalog_intro"
-            android:textAppearance="@style/TextAppearance.Enginehost.Caption" />
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/sourcesToggle"
@@ -72,6 +66,14 @@
 
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/statusText"
+        android:accessibilityLiveRegion="polite"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/eh_space_xs"
+        android:text="@string/catalog_intro"
+        android:textAppearance="@style/TextAppearance.Enginehost.Caption" />
 
     <LinearLayout
         android:id="@+id/sourcesPanel"
@@ -203,6 +205,7 @@
 
     <TextView
         android:id="@+id/releasesEmptyState"
+        android:accessibilityLiveRegion="polite"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/eh_space_xs"

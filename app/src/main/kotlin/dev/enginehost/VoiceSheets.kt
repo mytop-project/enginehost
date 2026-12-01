@@ -8,6 +8,7 @@ import android.text.format.Formatter
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The sheets for the voices that read games aloud (docs/text-services.md, "Voices on the device"):
@@ -17,11 +18,28 @@ import java.io.File
 class VoiceSheets(private val activity: Activity, private val changed: () -> Unit) {
     private val text = TextSettings(activity)
 
+    private fun modelChangeBusy(): Boolean {
+        if (!changingModel.get()) return false
+        Toast.makeText(activity, R.string.voices_change_in_progress, Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    private fun <T> changeModel(work: () -> T, show: (Result<T>) -> Unit) {
+        changingModel.set(true)
+        Async.load(activity, {
+            try {
+                runCatching(work)
+            } finally {
+                changingModel.set(false)
+            }
+        }, show = show)
+    }
+
     /** What the Voices row says. Background thread. */
     fun describe(): String {
         val id = text.voiceModel
         if (id.isEmpty()) return activity.getString(R.string.voices_device)
-        return VoiceModels.find(activity, id)?.let { describe(it) } ?: activity.getString(R.string.voices_device)
+        return VoiceModels.find(activity, id)?.let { describe(it) } ?: activity.getString(R.string.voices_device_fallback)
     }
 
     private fun describe(model: VoiceModels.Installed): String {
@@ -36,14 +54,24 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     }
 
     /** Which voices read: the device's own, or an installed model; and getting or removing models. */
-    fun choose() = Async.load(activity, { VoiceModels.installed(activity) }) { installed ->
-        Sheet(activity).title(R.string.voices_row).message(R.string.voices_message).apply {
-            choice(activity.getString(R.string.voices_device), detail = activity.getString(R.string.voices_device_detail), current = text.voiceModel.isEmpty()) {
+    fun choose(): Unit = Async.load(activity, { VoiceModels.installed(activity) }, failed = { error ->
+        Sheet(activity).warning().title(R.string.voices_row)
+            .message(ErrorText.of(activity, error, R.string.voices_list_failed))
+            .choice(R.string.close) {}
+            .choice(R.string.plugin_updates_load_retry) { choose() }
+            .show()
+    }) { inventory ->
+        val installed = inventory.mapNotNull { it.model }
+        val selectedModel = text.voiceModel
+        val modelUnavailable = selectedModel.isNotEmpty() && installed.none { it.id == selectedModel }
+        val message = if (modelUnavailable) R.string.voices_model_unavailable else R.string.voices_message
+        Sheet(activity).title(R.string.voices_row).message(message).apply {
+            choice(activity.getString(R.string.voices_device), detail = activity.getString(R.string.voices_device_detail), current = selectedModel.isEmpty() || modelUnavailable) {
                 text.voiceModel = ""
                 changed()
             }
             installed.forEach { model ->
-                choice(model.label, detail = describe(model), current = model.id == text.voiceModel) {
+                choice(model.label, detail = describe(model), current = model.id == selectedModel) {
                     text.voiceModel = model.id
                     changed()
                 }
@@ -51,7 +79,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
             val offered = VoiceModels.OFFERED.filter { o -> installed.none { it.id == o.id } }
             if (offered.isNotEmpty()) choice(R.string.voices_download) { download(offered) }
             choice(R.string.voices_supply) { supply() }
-            if (installed.isNotEmpty()) choice(R.string.voices_remove) { remove(installed) }
+            if (inventory.isNotEmpty()) choice(R.string.voices_remove) { remove(inventory) }
         }.show()
     }
 
@@ -64,30 +92,32 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     }
 
     private fun fetch(model: VoiceModels.Offered) {
+        if (modelChangeBusy()) return
         val status = activity.layoutInflater.inflate(R.layout.item_hint, null) as TextView
         status.text = activity.getString(R.string.voices_downloading, Formatter.formatShortFileSize(activity, 0), Formatter.formatShortFileSize(activity, model.bytes))
-        val sheet = Sheet(activity).title(model.label).content(status).show()
+        val sheet = Sheet(activity).title(model.label).message(R.string.voices_install_continues).content(status).show()
         var shown = 0L
-        Async.load(activity, {
-            runCatching {
-                VoiceModels.download(activity.applicationContext, model) { bytes ->
-                    // A line a megabyte, not one a buffer.
-                    if (bytes - shown >= 1_000_000) {
-                        shown = bytes
-                        Async.onMain(activity) {
-                            status.text = activity.getString(
-                                R.string.voices_downloading,
-                                Formatter.formatShortFileSize(activity, bytes), Formatter.formatShortFileSize(activity, model.bytes),
-                            )
-                        }
+        changeModel(work = {
+            VoiceModels.download(activity.applicationContext, model, onUnpacking = {
+                Async.onMain(activity) { status.setText(R.string.voices_unpacking) }
+            }) { bytes ->
+                // A line a megabyte, not one a buffer.
+                if (bytes - shown >= 1_000_000) {
+                    shown = bytes
+                    Async.onMain(activity) {
+                        status.text = activity.getString(
+                            R.string.voices_downloading,
+                            Formatter.formatShortFileSize(activity, bytes), Formatter.formatShortFileSize(activity, model.bytes),
+                        )
                     }
                 }
-            }
-        }) { result -> finish(sheet, result) }
+            }.also { text.voiceModel = it.id }
+        }) { result -> finish(sheet, result) { fetch(model) } }
     }
 
     /** Asks the system picker for a voice archive; the answer comes to [supplied]. */
     private fun supply() {
+        if (modelChangeBusy()) return
         val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         runCatching { activity.startActivityForResult(pick, REQUEST_VOICE_FILE) }
             .onFailure { Toast.makeText(activity, R.string.voices_no_picker, Toast.LENGTH_LONG).show() }
@@ -95,43 +125,68 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
 
     /** The archive the person picked: installed like a download. */
     fun supplied(uri: Uri) {
+        if (modelChangeBusy()) return
         val status = activity.layoutInflater.inflate(R.layout.item_hint, null) as TextView
         status.setText(R.string.voices_unpacking)
-        val sheet = Sheet(activity).title(R.string.voices_supply).content(status).show()
-        Async.load(activity, {
-            runCatching {
-                val name = runCatching {
-                    activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) c.getString(0) else null
-                    }
-                }.getOrNull()?.substringBefore('.')?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.voices_own)
-                VoiceModels.supply(activity.applicationContext, uri, name)
-            }
-        }) { result -> finish(sheet, result) }
+        val sheet = Sheet(activity).title(R.string.voices_supply).message(R.string.voices_install_continues).content(status).show()
+        changeModel(work = {
+            val filename = runCatching {
+                activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull().orEmpty().trim()
+            val suffix = listOf(".tar.bz2", ".tar.gz", ".tar.xz", ".tbz2", ".tgz", ".txz", ".tar", ".zip")
+                .firstOrNull { filename.endsWith(it, ignoreCase = true) }.orEmpty()
+            val name = filename.dropLast(suffix.length).trim().ifBlank { activity.getString(R.string.voices_own) }
+            VoiceModels.supply(activity.applicationContext, uri, name).also { text.voiceModel = it.id }
+        }) { result -> finish(sheet, result, R.string.voices_choose_archive, ::supply) }
     }
 
-    private fun finish(sheet: android.app.Dialog, result: Result<VoiceModels.Installed>) {
+    private fun finish(
+        sheet: android.app.Dialog,
+        result: Result<VoiceModels.Installed>,
+        retryLabel: Int = R.string.plugin_updates_load_retry,
+        retry: () -> Unit,
+    ) {
         runCatching { sheet.dismiss() }
         result.onSuccess { model ->
-            text.voiceModel = model.id
             changed()
             Toast.makeText(activity, activity.getString(R.string.voices_ready, describe(model)), Toast.LENGTH_LONG).show()
         }.onFailure { error ->
-            Sheet(activity).warning().title(R.string.voices_failed).message(error.message ?: error.javaClass.simpleName).choice(R.string.ok) {}.show()
+            Sheet(activity).warning().title(R.string.voices_failed)
+                .message(error.message ?: error.javaClass.simpleName)
+                .choice(R.string.close) {}
+                .choice(retryLabel, pick = retry)
+                .show()
         }
     }
 
-    private fun remove(installed: List<VoiceModels.Installed>) {
+    private fun remove(inventory: List<VoiceModels.InventoryEntry>) {
         Sheet(activity).title(R.string.voices_remove).apply {
-            installed.forEach { model ->
-                choice(model.label, detail = describe(model)) {
-                    Async.load(activity, { VoiceModels.remove(activity.applicationContext, model.id) }) {
-                        if (text.voiceModel == model.id) text.voiceModel = ""
-                        changed()
-                    }
+            inventory.forEach { (id, label, model) ->
+                choice(label, detail = model?.let(::describe) ?: activity.getString(R.string.voices_unreadable)) {
+                    removeModel(id)
                 }
             }
         }.show()
+    }
+
+    private fun removeModel(id: String) {
+        if (modelChangeBusy()) return
+        changeModel(work = {
+            VoiceModels.remove(activity.applicationContext, id)
+            if (text.voiceModel == id) text.voiceModel = ""
+        }) { result ->
+            if (result.isSuccess) {
+                changed()
+            } else {
+                Sheet(activity).warning().title(R.string.voices_remove)
+                    .message(R.string.voices_remove_failed)
+                    .choice(R.string.close) {}
+                    .choice(R.string.plugin_updates_load_retry) { removeModel(id) }
+                    .show()
+            }
+        }
     }
 
     /** The games with characters heard, then a game's characters, then one character's voice. */
@@ -206,6 +261,7 @@ class VoiceSheets(private val activity: Activity, private val changed: () -> Uni
     }
 
     companion object {
+        private val changingModel = AtomicBoolean()
         const val REQUEST_VOICE_FILE = 40
     }
 }

@@ -27,6 +27,7 @@ class ComponentRequestActivity : EnginehostActivity() {
     private lateinit var action: Button
     private lateinit var notNow: Button
     private var answered = false
+    private var loading = false
 
     /** Where the answer goes: the waiting game's [ResultReceiver], across processes. */
     private val reply get() = IntentCompat.getParcelableExtra(intent, EXTRA_REPLY, ResultReceiver::class.java)
@@ -35,7 +36,9 @@ class ComponentRequestActivity : EnginehostActivity() {
     private val version get() = intent.getStringExtra(EXTRA_VERSION)?.let { runCatching { Version.parse(it) }.getOrNull() }
     private val runtimeVersion get() = Version.parse(intent.getStringExtra(EXTRA_RUNTIME_VERSION) ?: "0")
 
-    override fun primaryAction(): View? = if (::action.isInitialized && action.visibility == View.VISIBLE) action else notNow
+    override fun primaryAction(): View? =
+        if (::action.isInitialized && action.isShown && action.isEnabled) action
+        else if (::notNow.isInitialized) notNow else null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,13 +71,29 @@ class ComponentRequestActivity : EnginehostActivity() {
     }
 
     private fun render() {
+        if (loading) return
+        loading = true
+        progress.visibility = View.VISIBLE
+        action.visibility = View.GONE
+        message.setText(R.string.component_request_loading)
         Async.load(this, work = {
             val trust = PluginTrustStore(this)
             val components = PluginRegistry.components(this)
             val approved = ComponentRequests.pick(components, trust::isApproved, engine, name, version, runtimeVersion)
             val waiting = ComponentRequests.pick(components, { trust.state(it) == PluginTrustState.PENDING }, engine, name, version, runtimeVersion)
             Triple(approved, waiting, if (approved == null && waiting == null) offered() else null)
+        }, failed = { error ->
+            loading = false
+            progress.visibility = View.GONE
+            message.text = ErrorText.of(this, error, R.string.component_request_load_failed)
+            action.setText(R.string.launch_retry)
+            action.setOnClickListener { render() }
+            action.isEnabled = true
+            action.visibility = View.VISIBLE
+            selectPrimaryAction()
         }) { (approved, waiting, offered) ->
+            loading = false
+            action.isEnabled = true
             progress.visibility = View.GONE
             when {
                 approved != null -> answer(ComponentRequests.APPROVED)
@@ -94,7 +113,9 @@ class ComponentRequestActivity : EnginehostActivity() {
                 }
                 else -> {
                     message.setText(R.string.component_request_unavailable)
-                    action.visibility = View.GONE
+                    action.setText(R.string.component_request_check_catalog)
+                    action.setOnClickListener { startActivity(Intent(this, PluginCatalogActivity::class.java)) }
+                    action.visibility = View.VISIBLE
                 }
             }
             selectPrimaryAction()
@@ -123,6 +144,7 @@ class ComponentRequestActivity : EnginehostActivity() {
                 action.isEnabled = true
                 progress.visibility = View.GONE
                 message.text = error
+                selectPrimaryAction()
             },
             // The bar appears once the install starts, after any unsandboxed warning is answered.
             onStarted = { progress.visibility = View.VISIBLE },

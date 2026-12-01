@@ -28,19 +28,38 @@ class MainActivity : EnginehostActivity() {
     /** The first game in the library; the first step while there is none. */
     override fun primaryAction(): View? =
         findViewById<View>(R.id.gameGrid)?.takeIf { ::browser.isInitialized && browser.shownRows().isNotEmpty() }
+            ?: findViewById<View>(R.id.retryLibraryLoad)?.takeIf { it.isShown && it.isEnabled }
+            ?: findViewById<View>(R.id.clearLibrarySearchAndFilters)?.takeIf { it.isShown }
             ?: findViewById<View>(R.id.emptyAddFolderButton)?.takeIf { it.isShown }
             ?: findViewById(R.id.addGamesButton)
 
     private lateinit var library: GameLibraryStore
     private lateinit var browser: LibraryBrowser
     private lateinit var grid: GridView
+    private var emptyStateGeneration = 0
+    private val favouriteWrites = mutableSetOf<String>()
+    private var shortShelfKey: String? = null
+    private var shelfRenderVersion = 0L
+    private var observingDroidtopLibrary = false
+    private val droidtopLibraryChanged: () -> Unit = {
+        Async.onMain(this) {
+            if (observingDroidtopLibrary) {
+                browser.reload()
+                refreshGamePane()
+                classifyWaitingGames(syncDroidtop = false)
+            }
+        }
+    }
 
     /** The game page in the pane beside the list, on a window wide enough for both; null on a narrow one. */
     private var page: GamePage? = null
     private var pageView: View? = null
+    private var paneGeneration = 0
+    private var paneRefreshGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        shortShelfKey = savedInstanceState?.getString("home.shortShelf")
         setContentView(R.layout.activity_main)
         library = GameLibraryStore(this)
         grid = findViewById(R.id.gameGrid)
@@ -57,15 +76,25 @@ class MainActivity : EnginehostActivity() {
             onLoaded = {
                 showEmptyState()
                 showShelves()
-                selectPrimaryAction()
+                if (grid.hasFocus() && !grid.isInTouchMode && browser.shownRows().isEmpty()) {
+                    primaryAction()?.requestFocus()
+                } else {
+                    selectPrimaryAction()
+                }
                 refreshHints()
             },
-            onOpen = { row -> openGame(File(row.path)) },
+            onOpen = { row -> withLibraryGame(row, ::openGame) },
         )
+        grid.setOnItemLongClickListener { _, _, position, _ ->
+            val game = browser.shownRows().getOrNull(position) ?: return@setOnItemLongClickListener false
+            showFavouriteAction(game)
+            true
+        }
         savedInstanceState?.let { browser.restoreState(it) }
         if (resources.configuration.screenWidthDp >= SizeClass.EXPANDED_MIN_DP) setUpPane(savedInstanceState)
 
         findViewById<Button>(R.id.addGamesButton).setOnClickListener { chooseHowToAdd() }
+        findViewById<Button>(R.id.playlistsButton).setOnClickListener { showPlaylists() }
         findViewById<Button>(R.id.emptyAddFolderButton).setOnClickListener {
             startActivity(Intent(this, GameScanActivity::class.java))
         }
@@ -80,6 +109,7 @@ class MainActivity : EnginehostActivity() {
     /** Turning the device or resizing the window recreates Home; the search, filters, sort and place in the list stay. */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString("home.shortShelf", shortShelfKey)
         if (::browser.isInitialized) browser.saveState(outState)
         page?.game?.let { outState.putString(STATE_PANE_GAME, it.absolutePath) }
     }
@@ -98,22 +128,31 @@ class MainActivity : EnginehostActivity() {
         view.visibility = View.GONE
         pane.addView(view)
         pageView = view
-        page = GamePage(this, view, onRemoved = {
-            closePane()
-            browser.reload()
-        })
+        page = GamePage(
+            this,
+            view,
+            onRemoved = {
+                closePane()
+                browser.reload()
+            },
+            onLibraryChanged = { browser.reloadSoon() },
+        )
         savedInstanceState?.getString(STATE_PANE_GAME)?.let { showInPane(File(it), focus = false) }
     }
 
     private fun showInPane(game: File, focus: Boolean) {
         val shown = page ?: return
+        val generation = ++paneGeneration
         shown.show(game)
         pageView?.visibility = View.VISIBLE
         findViewById<View>(R.id.gamePaneEmpty).visibility = View.GONE
-        if (focus) shown.playButton.post { shown.playButton.requestFocus() }
+        if (focus) shown.playButton.post {
+            if (generation == paneGeneration && pageView?.isShown == true) shown.focusTarget().requestFocus()
+        }
     }
 
     private fun closePane() {
+        paneGeneration++
         page?.clear()
         pageView?.visibility = View.GONE
         findViewById<View>(R.id.gamePaneEmpty).visibility = View.VISIBLE
@@ -122,6 +161,42 @@ class MainActivity : EnginehostActivity() {
     /** A game chosen from the list or a shelf: its page in the pane when there is one, else its own screen. */
     private fun openGame(game: File) {
         if (page != null) showInPane(game, focus = true) else startActivity(GameActivity.intent(this, game))
+    }
+
+    private fun showFavouriteAction(game: GameRow) {
+        val label = if (game.favourite) R.string.action_remove_favourite else R.string.action_add_favourite
+        Sheet(this).title(game.name).choice(label) { writeFavourite(game, !game.favourite) }.show()
+    }
+
+    private fun writeFavourite(game: GameRow, favourite: Boolean) {
+        if (!favouriteWrites.add(game.path)) return
+        Async.load(this, work = { library.setFavourite(File(game.path), favourite) }, failed = {
+            favouriteWrites.remove(game.path)
+            Toast.makeText(this, R.string.favourite_write_failed, Toast.LENGTH_SHORT).show()
+        }) {
+            favouriteWrites.remove(game.path)
+            browser.reload()
+            refreshGamePane()
+        }
+    }
+
+    private fun withLibraryGame(row: GameRow, action: (File) -> Unit) {
+        val game = File(row.path)
+        if (!row.favourite) {
+            action(game)
+            return
+        }
+        Async.load(this, work = { if (row.kind == FindingKind.FOLDER) game.isDirectory else game.isFile },
+            failed = { Toast.makeText(this, R.string.game_folder_unavailable, Toast.LENGTH_SHORT).show() }) { available ->
+            if (available) {
+                action(game)
+            } else {
+                Sheet(this).title(row.name)
+                    .message(R.string.favourite_folder_missing)
+                    .choice(android.R.string.cancel) {}
+                    .choice(R.string.action_remove_favourite) { writeFavourite(row, false) }.show()
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -134,17 +209,48 @@ class MainActivity : EnginehostActivity() {
         if (!::browser.isInitialized) return super.hints()
         val hints = super.hints() + Hint("X", R.string.hint_filters) { browser.showFilters() } +
             Hint(START, R.string.add_games) { chooseHowToAdd() }
-        // A game on a shelf takes Y as a library row does.
-        (currentFocus?.tag as? ShelfGame)?.let { shelf -> return hints + Hint("Y", R.string.hint_play) { launchGame(File(shelf.path)) } }
-        val focusedGame = browser.takeIf { currentFocus === grid }?.selectedRow()?.takeIf { it.kind == FindingKind.FOLDER }
+        val focusedGame = (currentFocus?.tag as? ShelfGame)?.game
+            ?: browser.takeIf { currentFocus === grid }?.selectedRow()
             ?: return hints
         // A opens the game's own screen; Y skips it and plays.
-        return hints + Hint("Y", R.string.hint_play) { launchGame(File(focusedGame.path)) }
+        val gameHints = hints + Hint(SELECT, R.string.hint_game_options) { showFavouriteAction(focusedGame) }
+        return if (focusedGame.kind == FindingKind.FOLDER || currentFocus?.tag is ShelfGame) {
+            gameHints + Hint("Y", R.string.hint_play) { withLibraryGame(focusedGame, ::launchGame) }
+        } else gameHints
+    }
+
+    override fun onStart() {
+        super.onStart()
+        observingDroidtopLibrary = true
+        DroidtopLibrary.observeChanges(droidtopLibraryChanged)
+    }
+
+    override fun onStop() {
+        observingDroidtopLibrary = false
+        DroidtopLibrary.unobserveChanges(droidtopLibraryChanged)
+        super.onStop()
+    }
+
+    private fun refreshGamePane() {
+        page?.game?.let { game ->
+            val selection = paneGeneration
+            val refresh = ++paneRefreshGeneration
+            fun isCurrent() = selection == paneGeneration && refresh == paneRefreshGeneration
+            Async.load(this, work = { library.isAdded(game) }, failed = {
+                if (isCurrent()) page?.refresh()
+            }) { added ->
+                if (!isCurrent()) return@load
+                if (added) page?.refresh() else {
+                    closePane()
+                    selectPrimaryAction()
+                }
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        page?.refresh()
+        refreshGamePane()
         if (::browser.isInitialized) {
             browser.forgetSupport()
             browser.reload()
@@ -180,7 +286,7 @@ class MainActivity : EnginehostActivity() {
                         )
                     }
                 }
-                if (findViewById<LinearLayout>(R.id.shelves).visibility != View.VISIBLE) grid.nextFocusUpId = upFromList()
+                if (findViewById<View>(R.id.shelfScroll).visibility != View.VISIBLE) grid.nextFocusUpId = upFromList()
                 // The first pad stop when it appears on a Home the pad has not moved on yet (#620 E2).
                 val notice = firstNotice()
                 if (!wasShowing && notice != null && !padMoved) findViewById<View>(notice).requestFocus()
@@ -209,12 +315,13 @@ class MainActivity : EnginehostActivity() {
     private fun upFromList(): Int = firstNotice() ?: R.id.addGamesButton
 
     /** The game a shelf card stands for, held as the card's tag so Y can play it. */
-    private class ShelfGame(val path: String)
+    private data class ShelfGame(val shelfKey: String, val game: GameRow)
+    private data class HomeShelf(val key: String, val title: String, val games: List<GameRow>)
 
     /**
-     * Home's shelves (tracker#236): Continue playing, the games played last, and Favourites, above
+     * Home's shelves (tracker#236): Continue playing, Favourites, Recently added, and engine lines, above
      * the list while nothing narrows it. A window under 480dp tall (a handheld held sideways) has
-     * room for one, so it shows the first that has games. The pad reaches a shelf by pressing up
+     * room for one, so the heading lets the user select which shelf to show. The pad reaches a shelf by pressing up
      * from the list.
      */
     private fun showShelves() {
@@ -228,23 +335,80 @@ class MainActivity : EnginehostActivity() {
     }
 
     private fun drawShelves(loaded: LibraryBrowser.Shelves?) {
+        val rendered = ++shelfRenderVersion
+        val scroll = findViewById<View>(R.id.shelfScroll)
         val container = findViewById<LinearLayout>(R.id.shelves)
+        val focused = currentFocus
+        val previousCard = focused?.tag as? ShelfGame
+        val pickerHadFocus = focused is Button && focused.parent == container
         container.removeAllViews()
         grid.nextFocusUpId = upFromList()
-        if (loaded == null || !browser.filter.unfiltered) {
-            container.visibility = View.GONE
-            return
-        }
         val short = resources.configuration.screenHeightDp < SizeClass.SHORT_HEIGHT_DP
-        val shelves = listOf(R.string.shelf_continue to loaded.continuePlaying, R.string.shelf_favourites to loaded.favourites)
-            .filter { it.second.isNotEmpty() }
-            .let { if (short) it.take(1) else it }
-        shelves.forEach { (title, games) ->
-            container.addView(
-                (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { setText(title) },
+        val shelves = if (loaded != null && browser.filter.unfiltered) {
+            listOf(
+                HomeShelf("continue", getString(R.string.shelf_continue), loaded.continuePlaying),
+                HomeShelf("favourites", getString(R.string.shelf_favourites), loaded.favourites),
+                HomeShelf("recent", getString(R.string.sort_added), loaded.recentlyAdded),
             )
+                .plus(loaded.playlists.map { (playlist, games) -> HomeShelf("playlist:${playlist.id}", playlist.name, games) })
+                .plus(loaded.engineLines.map { (engine, games) -> HomeShelf("engine:$engine", engine, games) })
+                .filter { it.games.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        var matchingCard: View? = null
+        var shelfPicker: Button? = null
+        var previousStrip: LinearLayout? = null
+        val visibleShelves = if (short) listOfNotNull(shelves.firstOrNull { it.key == shortShelfKey } ?: shelves.firstOrNull()) else shelves
+        visibleShelves.forEach { (key, title, games) ->
+            if (short && shelves.size > 1) {
+                val picker = Button(this, null, 0, R.style.Widget_Enginehost_Button_Tonal).apply {
+                    id = View.generateViewId()
+                    text = getString(R.string.shelf_choose, title)
+                    setOnClickListener {
+                        Sheet(this@MainActivity).title(R.string.shelf_choose_title).apply {
+                            shelves.forEach { shelf ->
+                                choice(shelf.title, current = shelf.key == key) {
+                                    shortShelfKey = shelf.key
+                                    if (rendered == shelfRenderVersion) {
+                                        drawShelves(loaded)
+                                        container.getChildAt(0)?.requestFocus()
+                                    } else {
+                                        showShelves()
+                                    }
+                                }
+                            }
+                        }.show()
+                    }
+                }
+                shelfPicker = picker
+                container.addView(picker)
+            } else {
+                container.addView(
+                    (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { text = title },
+                )
+            }
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            games.forEach { game -> strip.addView(shelfCard(game, strip)) }
+            games.forEach { game ->
+                val card = shelfCard(game, strip, key)
+                if (previousCard?.shelfKey == key && previousCard?.game?.path == game.path) matchingCard = card
+                strip.addView(card)
+            }
+            if (short && shelves.size > 1) {
+                val picker = container.getChildAt(0)
+                picker.nextFocusDownId = strip.getChildAt(0).id
+                for (index in 0 until strip.childCount) {
+                    strip.getChildAt(index).nextFocusUpId = picker.id
+                }
+            }
+            previousStrip?.let { above ->
+                for (index in 0 until strip.childCount) {
+                    strip.getChildAt(index).nextFocusUpId = above.getChildAt(index.coerceAtMost(above.childCount - 1)).id
+                }
+                for (index in 0 until above.childCount) {
+                    above.getChildAt(index).nextFocusDownId = strip.getChildAt(index.coerceAtMost(strip.childCount - 1)).id
+                }
+            }
             container.addView(
                 HorizontalScrollView(this).apply {
                     isHorizontalScrollBarEnabled = false
@@ -253,14 +417,30 @@ class MainActivity : EnginehostActivity() {
             )
             // Up from the list lands on the last shelf's first card.
             grid.nextFocusUpId = strip.getChildAt(0).id
+            previousStrip = strip
         }
-        container.visibility = if (shelves.isEmpty()) View.GONE else View.VISIBLE
+        previousStrip?.let { strip ->
+            for (index in 0 until strip.childCount) {
+                strip.getChildAt(index).nextFocusDownId = grid.id
+            }
+        }
+        scroll.visibility = if (visibleShelves.isEmpty()) View.GONE else View.VISIBLE
+        val shelfHeight = if (visibleShelves.size > 2) {
+            (resources.configuration.screenHeightDp * resources.displayMetrics.density / 3).toInt()
+        } else ViewGroup.LayoutParams.WRAP_CONTENT
+        if (scroll.layoutParams.height != shelfHeight) {
+            scroll.layoutParams = scroll.layoutParams.apply { height = shelfHeight }
+        }
+        if (!container.isInTouchMode && (previousCard != null || pickerHadFocus)) {
+            val restore = if (pickerHadFocus) shelfPicker ?: previousStrip?.getChildAt(0) else matchingCard
+            (restore ?: primaryAction())?.requestFocus()
+        }
     }
 
-    private fun shelfCard(game: GameRow, parent: ViewGroup): View {
+    private fun shelfCard(game: GameRow, parent: ViewGroup, shelfKey: String): View {
         val card = layoutInflater.inflate(R.layout.item_shelf_card, parent, false)
         card.id = View.generateViewId()
-        card.tag = ShelfGame(game.path)
+        card.tag = ShelfGame(shelfKey, game)
         card.contentDescription = getString(R.string.open_game_description, game.name)
         card.findViewById<TextView>(R.id.shelfTitle).text = game.name
         GameArt.bind(card.findViewById(R.id.shelfArt), game)
@@ -272,7 +452,11 @@ class MainActivity : EnginehostActivity() {
                 EngineHues.paintChip(this, engine)
             }
         }
-        card.setOnClickListener { openGame(File(game.path)) }
+        card.setOnClickListener { withLibraryGame(game, ::openGame) }
+        card.setOnLongClickListener {
+            showFavouriteAction(game)
+            true
+        }
         return card
     }
 
@@ -282,6 +466,7 @@ class MainActivity : EnginehostActivity() {
      * read off the main thread, so the line and the second button appear a moment after the first.
      */
     private fun showEmptyState() {
+        val generation = ++emptyStateGeneration
         val firstRun = browser.total == 0
         findViewById<View>(R.id.emptyActions).visibility = if (firstRun) View.VISIBLE else View.GONE
         val coresLine = findViewById<TextView>(R.id.emptyCoresLine)
@@ -295,16 +480,18 @@ class MainActivity : EnginehostActivity() {
             return
         }
         Async.load(this, work = {
-            val cores = runCatching { PluginRegistry.discover(applicationContext).size }.getOrDefault(0)
+            val cores = runCatching { PluginRegistry.discover(applicationContext).size }.getOrNull()
             cores to DroidtopOffer.offer(applicationContext)
         }) { (cores, offer) ->
+            if (generation != emptyStateGeneration) return@load
             coresLine.visibility = View.VISIBLE
-            coresLine.text = if (cores == 0) {
-                getString(R.string.empty_no_cores)
-            } else {
-                resources.getQuantityString(R.plurals.empty_cores_installed, cores, cores)
+            coresLine.text = when (cores) {
+                null -> getString(R.string.plugin_installed_load_failed)
+                0 -> getString(R.string.empty_no_cores)
+                else -> resources.getQuantityString(R.plurals.empty_cores_installed, cores, cores)
             }
-            findViewById<View>(R.id.emptyInstallCoreButton).visibility = if (cores == 0) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.emptyInstallCoreButton).visibility =
+                if (cores == null || cores == 0) View.VISIBLE else View.GONE
             val offered = offer != DroidtopOffer.Offer.NONE
             droidtopLine.visibility = if (offered) View.VISIBLE else View.GONE
             droidtopButton.visibility = if (offered) View.VISIBLE else View.GONE
@@ -313,14 +500,43 @@ class MainActivity : EnginehostActivity() {
         }
     }
 
-    /** Games added by hand have no scan behind them; read each folder once, off the main thread, and redraw. */
-    private fun classifyWaitingGames() {
+    private var classifyingGames = false
+    private var classificationQueued = false
+    private var classificationSyncQueued = false
+
+    /** Coalesce library notifications into one follow-up sweep after the active sweep. */
+    private fun classifyWaitingGames(syncDroidtop: Boolean = true) {
+        if (classifyingGames) {
+            classificationQueued = true
+            classificationSyncQueued = classificationSyncQueued || syncDroidtop
+            return
+        }
+        classifyingGames = true
+        classifyBatch(syncDroidtop, after = null)
+    }
+
+    private fun classifyBatch(syncDroidtop: Boolean, after: String?) {
         Async.load(this, work = {
             // droidtop's engine games first (mytop-project/tracker#547), so they are classified with the rest.
-            val registered = runCatching { DroidtopLibrary.syncIfDue(applicationContext) }.getOrDefault(false)
-            val classified = LibraryClassifier.classifyPending(applicationContext)
-            registered || classified
-        }) { changed -> if (changed) browser.reload() }
+            if (syncDroidtop) runCatching { DroidtopLibrary.syncIfDue(applicationContext) }
+            LibraryClassifier.classifyPending(applicationContext, after)
+        }, failed = { error ->
+            android.util.Log.w("Enginehost", "Could not classify pending games", error)
+            finishClassification()
+        }) { pass ->
+            if (pass.changed) browser.reload()
+            val next = pass.nextAfter
+            if (next == null) finishClassification() else classifyBatch(syncDroidtop = false, after = next)
+        }
+    }
+
+    private fun finishClassification() {
+        classifyingGames = false
+        if (!classificationQueued) return
+        val sync = classificationSyncQueued
+        classificationQueued = false
+        classificationSyncQueued = false
+        classifyWaitingGames(sync)
     }
 
     @Deprecated("Uses the platform folder picker result API available at the app's minimum SDK")
@@ -366,6 +582,92 @@ class MainActivity : EnginehostActivity() {
                 startActivity(Intent(this, GameScanActivity::class.java))
             }
             .show()
+    }
+
+    private fun showPlaylists() {
+        Async.load(this, work = library::playlists, failed = { playlistError() }) { playlists ->
+            Sheet(this).title(R.string.playlists).apply {
+                choice(R.string.playlist_create) { editPlaylistName(null) }
+                playlists.forEach { playlist ->
+                    choice(playlist.name) {
+                        Sheet(this@MainActivity).title(playlist.name)
+                            .choice(R.string.playlist_view_games) { showPlaylistGames(playlist) }
+                            .choice(R.string.playlist_rename) { editPlaylistName(playlist) }
+                            .choice(R.string.playlist_delete, tone = Sheet.Tone.DANGER) {
+                                Sheet(this@MainActivity).title(R.string.playlist_delete)
+                                    .message(getString(R.string.playlist_delete_message, playlist.name))
+                                    .choice(R.string.cancel) { showPlaylists() }
+                                    .choice(R.string.playlist_delete, tone = Sheet.Tone.DANGER) {
+                                        changePlaylist { library.deletePlaylist(playlist.id) }
+                                    }.show()
+                            }.show()
+                    }
+                }
+            }.show()
+        }
+    }
+
+    private fun showPlaylistGames(playlist: GameLibraryStore.Playlist, offset: Int = 0) {
+        val pageSize = 30
+        Async.load(this, work = { library.playlistGames(playlist.id, offset, pageSize + 1) },
+            failed = { playlistError() }) { games ->
+            if (games.isEmpty() && offset > 0) {
+                showPlaylistGames(playlist, offset - pageSize)
+                return@load
+            }
+            Sheet(this).title(playlist.name).apply {
+                if (games.isEmpty()) message(R.string.playlist_empty)
+                if (offset > 0) choice(R.string.playlist_previous_page) { showPlaylistGames(playlist, offset - pageSize) }
+                games.take(pageSize).forEach { entry ->
+                    val game = File(entry.path)
+                    val name = entry.name ?: game.name.ifBlank { entry.path }
+                    choice(name, detail = entry.path) {
+                        Sheet(this@MainActivity).title(name)
+                            .choice(R.string.playlist_open_game) { openGame(game) }
+                            .choice(R.string.playlist_remove_game) {
+                                Async.load(this@MainActivity, work = { library.removePlaylistGame(playlist.id, entry.path) },
+                                    failed = { playlistError() }) {
+                                    browser.reloadSoon()
+                                    showPlaylistGames(playlist, offset)
+                                }
+                            }.show()
+                    }
+                }
+                if (games.size > pageSize) choice(R.string.playlist_next_page) { showPlaylistGames(playlist, offset + pageSize) }
+            }.show()
+        }
+    }
+
+    private fun editPlaylistName(playlist: GameLibraryStore.Playlist?, value: String = playlist?.name.orEmpty()) {
+        val input = EditText(this).apply {
+            setSingleLine()
+            setText(value)
+            hint = getString(R.string.playlist_name)
+        }
+        Sheet(this).title(if (playlist == null) R.string.playlist_create else R.string.playlist_rename)
+            .content(input)
+            .choice(android.R.string.ok) {
+                val name = input.text.toString().trim()
+                if (name.isBlank()) {
+                    Toast.makeText(this, R.string.playlist_name_required, Toast.LENGTH_SHORT).show()
+                    editPlaylistName(playlist, name)
+                } else {
+                    changePlaylist {
+                        if (playlist == null) library.createPlaylist(name) else library.renamePlaylist(playlist.id, name)
+                    }
+                }
+            }.show()
+    }
+
+    private fun changePlaylist(work: () -> Unit) {
+        Async.load(this, work = work, failed = { playlistError() }) {
+            browser.reloadSoon()
+            showPlaylists()
+        }
+    }
+
+    private fun playlistError() {
+        Toast.makeText(this, R.string.playlist_operation_failed, Toast.LENGTH_SHORT).show()
     }
 
     private fun openGamePickerWhenAllowed() {

@@ -16,24 +16,43 @@ import java.util.concurrent.CopyOnWriteArrayList
 object FolderSize {
     const val MAX_ENTRIES = 200_000
 
-    fun measure(target: File, cancelled: () -> Boolean = { false }): Long {
-        if (!target.exists()) return 0L
+    fun measure(target: File, requireComplete: Boolean = false, cancelled: () -> Boolean = { false }): Long {
+        if (!target.exists()) {
+            if (requireComplete) throw IOException("Path is unavailable: $target")
+            return 0L
+        }
         if (target.isFile) return target.length()
         var total = 0L
         var entries = 0
-        runCatching {
+        var incomplete = false
+        val walk = runCatching {
             Files.walkFileTree(
                 target.toPath(),
                 object : SimpleFileVisitor<Path>() {
-                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                        total += attrs.size()
-                        return if (++entries > MAX_ENTRIES || cancelled()) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
+                    private fun canVisit(): Boolean {
+                        if (!cancelled() && ++entries <= MAX_ENTRIES) return true
+                        incomplete = true
+                        return false
                     }
 
-                    // A name the storage layer cannot serve is skipped, never fatal.
-                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+                    override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+                        if (canVisit()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
+
+                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        if (!canVisit()) return FileVisitResult.TERMINATE
+                        total += attrs.size()
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                        incomplete = true
+                        return if (canVisit()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
+                    }
                 },
             )
+        }
+        if (requireComplete && (incomplete || walk.isFailure)) {
+            throw IOException("Could not measure all entries under $target", walk.exceptionOrNull())
         }
         return total
     }
@@ -59,6 +78,12 @@ object ScanController {
         val measured: Int = 0,
         /** Set when a walk ends; null while one is running or none has run. */
         val summary: GameScanner.Summary? = null,
+        val scanFailed: Boolean = false,
+        val measurementStopped: Boolean = false,
+        val measurementFailed: Boolean = false,
+        val stopping: Boolean = false,
+        val rootUnavailable: Boolean = false,
+        val scanId: Long = 0,
     )
 
     fun interface Observer {
@@ -68,6 +93,7 @@ object ScanController {
     private val main = Handler(Looper.getMainLooper())
     private val observers = CopyOnWriteArrayList<Observer>()
     private var scanner: GameScanner? = null
+    private var scanId = 0L
 
     @Volatile
     private var stopRequested = false
@@ -87,26 +113,41 @@ object ScanController {
 
     val running: Boolean get() = state.phase != Phase.IDLE
 
+    @Synchronized
     private fun publish(next: State) {
-        state = next
-        main.post { observers.forEach { it.onScanState(next) } }
+        val snapshot = next.copy(stopping = next.phase != Phase.IDLE && stopRequested, scanId = scanId)
+        state = snapshot
+        main.post {
+            // A returning screen may have already observed a newer snapshot.
+            if (state === snapshot) observers.forEach { it.onScanState(snapshot) }
+        }
     }
 
     /** Starts walking [root]; [full] ignores everything already learned. A scan already running is left alone. */
     @Synchronized
-    fun start(context: Context, root: File, full: Boolean = false) {
-        if (running) return
+    fun start(context: Context, root: File, full: Boolean = false): Boolean {
+        if (running) return false
+        scanId++
         stopRequested = false
         val app = context.applicationContext
         val rootPath = root.path
         publish(State(Phase.SCANNING, rootPath))
         Thread {
-            val library = GameLibraryStore(app)
-            val active = GameScanner(EngineRegistryStore.rows(app), store = library)
-            synchronized(this) { scanner = active }
-            if (stopRequested) active.cancel()
-            var summary: GameScanner.Summary? = null
-            runCatching {
+            val rootAvailable = try {
+                root.isDirectory
+            } catch (denied: SecurityException) {
+                android.util.Log.w("enginehost-scan", "Cannot access the scan folder", denied)
+                false
+            }
+            if (!rootAvailable) {
+                publish(State(Phase.IDLE, rootPath, rootUnavailable = true))
+                return@Thread
+            }
+            val scan = runCatching {
+                val library = GameLibraryStore(app)
+                val active = GameScanner(EngineRegistryStore.rows(app), store = library)
+                synchronized(this) { scanner = active }
+                if (stopRequested) active.cancel()
                 active.scan(
                     root,
                     object : GameScanner.Listener {
@@ -122,41 +163,76 @@ object ScanController {
                     },
                     full,
                 )
+                library
             }
-            summary = state.summary
-            // A stopped scan does not go on to measure sizes.
-            if (!stopRequested) runCatching { measure(library, rootPath, summary) }
-            synchronized(this) { scanner = null }
-            publish(State(Phase.IDLE, rootPath, state.directoriesExamined, state.found, state.measured, summary))
+            scan.exceptionOrNull()?.let { android.util.Log.w("enginehost-scan", "Folder scan failed", it) }
+            val summary = state.summary
+            // A scan that stopped or could not read its root has no fresh results to measure.
+            val rootUnreadable = summary?.directoriesExamined == 1 && summary.unreadable > 0
+            val measurementFailure = if (!stopRequested && !rootUnreadable) {
+                scan.getOrNull()?.let { library ->
+                    runCatching { measure(library, rootPath, summary) }.exceptionOrNull()
+                }
+            } else null
+            measurementFailure?.let {
+                android.util.Log.w("enginehost-scan", "Could not finish measuring folder sizes", it)
+            }
+            synchronized(this) {
+                scanner = null
+                val stoppedBeforeMeasurement = summary != null && !summary.stoppedEarly && !rootUnreadable
+                publish(state.copy(
+                    phase = Phase.IDLE,
+                    scanFailed = scan.isFailure,
+                    measurementStopped = stopRequested && (state.phase == Phase.MEASURING || stoppedBeforeMeasurement),
+                    measurementFailed = measurementFailure != null,
+                ))
+            }
         }.apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY + 1
             name = "enginehost-scan-control"
         }.start()
+        return true
     }
 
-    /** Stops the walk, or the size pass, between folders. What was found so far is kept. */
+    /** Stops the walk or size pass. What was found or fully measured so far is kept. */
     @Synchronized
-    fun stop() {
+    fun stop(expectedScanId: Long) {
+        if (!running || stopRequested || scanId != expectedScanId) return
         stopRequested = true
+        publish(state)
         scanner?.cancel()
     }
 
     private fun measure(library: GameLibraryStore, root: String, summary: GameScanner.Summary?) {
         var measured = 0
-        val attempted = HashSet<String>()
+        var lastPath: String? = null
+        var incompleteMeasurements = false
         publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, 0, summary))
-        while (!stopRequested) {
-            val batch = library.unmeasured(root, MEASURE_BATCH).filter { attempted.add(it) }
+        measureFolders@ while (!stopRequested) {
+            val batch = library.unmeasured(root, MEASURE_BATCH, afterPath = lastPath)
             if (batch.isEmpty()) break
+            lastPath = batch.last()
             for (path in batch) {
-                if (stopRequested) return
-                library.setSize(path, FolderSize.measure(File(path)) { stopRequested })
+                if (stopRequested) break@measureFolders
+                val target = File(path)
+                val size = try {
+                    val bytes = FolderSize.measure(target, requireComplete = true) { stopRequested }
+                    if (!target.exists()) throw IOException("Path is unavailable: $path")
+                    bytes
+                } catch (failure: Exception) {
+                    if (failure !is IOException && failure !is SecurityException) throw failure
+                    incompleteMeasurements = true
+                    continue
+                }
+                if (stopRequested) break@measureFolders
+                library.setSize(path, size)
                 measured++
                 if (measured % 5 == 0) publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))
             }
         }
         publish(State(Phase.MEASURING, root, summary?.directoriesExamined ?: 0, summary?.found ?: 0, measured, summary))
+        if (incompleteMeasurements && !stopRequested) throw IOException("Some scan results could not be fully measured")
     }
 
     private const val MEASURE_BATCH = 100

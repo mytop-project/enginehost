@@ -30,7 +30,7 @@ class ProblemReportActivity : EnginehostActivity() {
     /** The report is never blocked on the game field -- see [fill] -- so Share is always where the pad starts. */
     override fun primaryAction(): View? = findViewById(R.id.shareReportButton)
 
-    private var log: String = ""
+    private var reportReady = false
     private var symptom: String = ""
 
     /** The game folder's own name, blanked out of the report when the person clears the game field. */
@@ -47,7 +47,9 @@ class ProblemReportActivity : EnginehostActivity() {
         val symptoms = resources.getStringArray(R.array.report_symptoms)
         // A runtime that died after starting closed; one that died before its
         // first frame never started. The person can still change it.
+        val restoredSymptom = savedInstanceState?.getInt(STATE_SYMPTOM, -1) ?: -1
         symptom = when {
+            restoredSymptom in symptoms.indices -> symptoms[restoredSymptom]
             // The caller knows best: a running game's menu, or the question about a black screen.
             intent.hasExtra(EXTRA_SYMPTOM) -> symptoms[intent.getIntExtra(EXTRA_SYMPTOM, 0).coerceIn(symptoms.indices)]
             !intent.hasExtra(EXTRA_CRASH_REASON) -> symptoms.first()
@@ -89,19 +91,34 @@ class ProblemReportActivity : EnginehostActivity() {
                 .onFailure { toast(R.string.report_save_failed) }
         }
 
-        Async.load(this, work = { ProblemReport.gather(this, gameFolder) }) { report -> fill(report) }
+        // Android restores the edit fields by ID; filling them again would replace deliberately cleared fields.
+        if (savedInstanceState?.getBoolean(STATE_REPORT_READY) == true) {
+            enableReportActions()
+            return
+        }
+
+        Async.load(this, work = { ProblemReport.gather(this, gameFolder) }, failed = { error ->
+            android.util.Log.w("Enginehost", "Could not gather report diagnostics", error)
+            fill(null)
+            toast(R.string.report_diagnostics_unavailable)
+        }) { report -> fill(report) }
     }
 
-    private fun fill(report: ProblemReport) {
+    private fun fill(report: ProblemReport?) {
         // A blank game field used to block Send outright. For a report about
         // Enginehost itself (or any crash before the game was identified)
         // there is no game name to give, so the field falls back to the
         // engine family and version -- still something a reader can act on
         // -- and stays optional besides; see send().
-        val engineLabel = "${report.engineLine} ${report.engineVersion}".trim()
-        field(R.id.reportGame).setText(report.gameName.ifBlank { engineLabel.ifBlank { getString(R.string.app_name) } })
-        field(R.id.reportEngine).setText("${report.engineLine} ${report.engineVersion}".trim())
-        field(R.id.reportEnvironment).setText(report.environment())
+        val engineLabel = report?.let { "${it.engineLine} ${it.engineVersion}".trim() }.orEmpty()
+        if (text(R.id.reportGame).isBlank()) {
+            val name = report?.gameName.orEmpty()
+            field(R.id.reportGame).setText(name.ifBlank { engineLabel.ifBlank { getString(R.string.app_name) } })
+        }
+        if (report != null) {
+            if (text(R.id.reportEngine).isBlank()) field(R.id.reportEngine).setText(engineLabel)
+            if (text(R.id.reportEnvironment).isBlank()) field(R.id.reportEnvironment).setText(report.environment())
+        }
         val crash = intent.getStringExtra(EXTRA_CRASH_REASON)?.let { reason ->
             buildString {
                 append("Crash: ").append(reason)
@@ -111,7 +128,11 @@ class ProblemReportActivity : EnginehostActivity() {
                 }
             }
         }
-        val combined = report.logSections(crash) { section ->
+        val launchFailure = intent.getStringExtra(EXTRA_LAUNCH_FAILURE)?.takeIf { it.isNotBlank() }?.let {
+            getString(R.string.report_launch_failure, ProblemReport.scrub(it, File(intent.getStringExtra(EXTRA_PATH).orEmpty())))
+        }
+        val failure = crash ?: launchFailure
+        val combined = report?.logSections(failure) { section ->
             getString(
                 when (section) {
                     ProblemReport.Section.ENGINE -> R.string.report_engine_heading
@@ -119,9 +140,19 @@ class ProblemReportActivity : EnginehostActivity() {
                     ProblemReport.Section.SYSTEM_LOG -> R.string.report_system_log_heading
                 },
             )
-        }
-        field(R.id.reportLog).setText(combined)
-        log = combined
+        } ?: failure.orEmpty()
+        if (text(R.id.reportLog).isBlank()) field(R.id.reportLog).setText(combined)
+        enableReportActions()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_REPORT_READY, reportReady)
+        outState.putInt(STATE_SYMPTOM, resources.getStringArray(R.array.report_symptoms).indexOf(symptom))
+    }
+
+    private fun enableReportActions() {
+        reportReady = true
         findViewById<Button>(R.id.shareReportButton).isEnabled = true
         findViewById<Button>(R.id.copyReportButton).isEnabled = true
         findViewById<Button>(R.id.sendReportButton).isEnabled = true
@@ -175,9 +206,14 @@ class ProblemReportActivity : EnginehostActivity() {
     private val saveTo = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri ?: return@registerForActivityResult
         val report = buildReport()
-        runCatching { contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) } ?: error("no stream") }
-            .onSuccess { toast(R.string.report_saved) }
-            .onFailure { toast(R.string.report_save_failed) }
+        // A document provider may write to removable or remote storage.
+        Async.load(this, work = {
+            contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) } ?: error("no stream")
+        }, failed = {
+            toast(R.string.report_save_failed)
+        }) {
+            toast(R.string.report_saved)
+        }
     }
 
     private fun copy() {
@@ -201,9 +237,12 @@ class ProblemReportActivity : EnginehostActivity() {
     companion object {
         const val EXTRA_PATH = "path"
         private const val EXTRA_CRASH_REASON = "crashReason"
+        private const val EXTRA_LAUNCH_FAILURE = "launchFailure"
         private const val EXTRA_CRASH_TRACE = "crashTrace"
         private const val EXTRA_CRASH_BEFORE_START = "crashBeforeStart"
         private const val EXTRA_SYMPTOM = "symptom"
+        private const val STATE_SYMPTOM = "reportSymptom"
+        private const val STATE_REPORT_READY = "reportReady"
 
         /** Positions in R.array.report_symptoms, for a caller that knows which applies. */
         const val SYMPTOM_BLACK_SCREEN = 2
@@ -226,9 +265,11 @@ class ProblemReportActivity : EnginehostActivity() {
             beforeStart: Boolean = false,
             /** The symptom to start on ([SYMPTOM_BLACK_SCREEN]...), when the caller knows it. */
             symptom: Int? = null,
+            launchFailure: String? = null,
         ): Intent = Intent(context, ProblemReportActivity::class.java).apply {
             gameFolder?.let { putExtra(EXTRA_PATH, it.absolutePath) }
             symptom?.let { putExtra(EXTRA_SYMPTOM, it) }
+            launchFailure?.let { putExtra(EXTRA_LAUNCH_FAILURE, it) }
             crashReason?.let {
                 putExtra(EXTRA_CRASH_REASON, it)
                 putExtra(EXTRA_CRASH_TRACE, crashTrace.orEmpty())

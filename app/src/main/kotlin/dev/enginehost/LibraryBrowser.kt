@@ -50,6 +50,7 @@ class LibraryBrowser(
     private val rowMark: (GameRow) -> Int = { 0 },
     /** Called on the main thread after each fresh list is on screen. */
     private val onLoaded: () -> Unit = {},
+    private val onReload: () -> Unit = {},
     private val onOpen: (GameRow) -> Unit,
 ) {
     var filter: LibraryFilter = initial
@@ -66,15 +67,26 @@ class LibraryBrowser(
     }
     private val generation = AtomicInteger()
     private val adapter = RowAdapter()
+    private val retryLoad = activity.findViewById<Button>(R.id.retryLibraryLoad)
+    private val clearSearchAndFilters = activity.findViewById<Button>(R.id.clearLibrarySearchAndFilters)
     private var lastReload = 0L
     private var reloadScheduled = false
     private var applyingText = false
     private val reloadNow = Runnable { reload() }
+    private val reloadAfterScanProgress = Runnable { reload() }
 
     /** The row the list was scrolled to before the screen was recreated, applied once the first list is drawn. */
     private var pendingFirst: Int? = null
+    private var pendingSelection: String? = null
+    private var renderedFilter: LibraryFilter? = null
 
     init {
+        retryLoad.setOnClickListener { reload() }
+        clearSearchAndFilters.setOnClickListener {
+            filter = filter.copy(text = "", engine = null, platform = null, support = null, folder = null, favourites = false)
+            setSearchText("")
+            reload()
+        }
         grid.adapter = adapter
         // Columns follow the width the grid really has, now and after every resize or rotation.
         val minColumn = activity.resources.getDimensionPixelSize(R.dimen.eh_card_min_width)
@@ -120,7 +132,8 @@ class LibraryBrowser(
         out.putString(STATE_TEXT, filter.text)
         out.putString(STATE_SORT, filter.sort.name)
         out.putBoolean(STATE_FAVOURITES, filter.favourites)
-        out.putInt(STATE_FIRST, grid.firstVisiblePosition)
+        out.putInt(STATE_FIRST, pendingFirst ?: grid.firstVisiblePosition)
+        out.putString(STATE_SELECTION, selectedRow()?.path ?: pendingSelection)
     }
 
     /** Puts back what [saveState] kept; call before the first [reload]. */
@@ -135,11 +148,22 @@ class LibraryBrowser(
             sort = state.getString(STATE_SORT)?.let { name -> SortOrder.entries.firstOrNull { it.name == name } } ?: filter.sort,
         )
         setSearchText(filter.text)
-        pendingFirst = state.getInt(STATE_FIRST, -1).takeIf { it > 0 }
+        pendingFirst = state.getInt(STATE_FIRST, -1).takeIf { it >= 0 }
+        pendingSelection = state.getString(STATE_SELECTION)
     }
 
     /** The scanned folder this list shows, for the scan screen. */
     fun showRoot(root: String?) {
+        if (filter.root != null && filter.root != root) {
+            filter = filter.copy(folder = null)
+            pendingFirst = null
+            pendingSelection = null
+            total = -1
+            adapter.submit(emptyList(), emptyList())
+            empty.visibility = View.GONE
+            summary.visibility = View.GONE
+            retryLoad.visibility = View.GONE
+        }
         filter = filter.copy(root = root)
         reload()
     }
@@ -149,10 +173,20 @@ class LibraryBrowser(
     /** Every row the current filters show, for acting on all of them. */
     fun shownRows(): List<GameRow> = adapter.rows
 
+    fun rowsForCurrentFilter(): List<GameRow> = if (renderedFilter == filter) shownRows() else emptyList()
+
     fun reload() {
+        main.removeCallbacks(reloadAfterScanProgress)
+        reloadScheduled = false
+        retryLoad.isEnabled = false
+        if (retryLoad.visibility == View.VISIBLE) {
+            summary.setText(if (adapter.rows.isEmpty()) R.string.library_loading else R.string.library_refreshing)
+        }
+        clearSearchAndFilters.visibility = View.GONE
         val gen = generation.incrementAndGet()
         val query = filter
         lastReload = System.currentTimeMillis()
+        onReload()
         background {
             if (gen != generation.get()) return@background
             val result = runCatching {
@@ -166,27 +200,62 @@ class LibraryBrowser(
                     val keep = all.indices.filter { supports[it] == query.support }
                     Loaded(keep.map { all[it] }, keep.map { supports[it] }, total)
                 }
-            }.getOrNull() ?: return@background
+            }
             if (gen != generation.get()) return@background
             Async.onMain(activity) {
-                if (gen == generation.get()) render(result)
+                if (gen != generation.get()) return@onMain
+                result.fold({ render(it, query) }) { error ->
+                    val hasRows = adapter.rows.isNotEmpty()
+                    val message = if (hasRows) R.string.library_refresh_failed else R.string.library_load_failed
+                    empty.visibility = View.GONE
+                    summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                    summary.visibility = View.VISIBLE
+                    val reason = ErrorText.of(activity, error, message)
+                    val previousFilters = hasRows && renderedFilter != query
+                    summary.text = if (previousFilters) {
+                        activity.getString(R.string.library_refresh_previous_filters, reason)
+                    } else {
+                        reason
+                    }
+                    clearSearchAndFilters.visibility = if (
+                        previousFilters && (query.text.isNotBlank() || filtersOn(query) > 0)
+                    ) View.VISIBLE else View.GONE
+                    retryLoad.visibility = View.VISIBLE
+                    retryLoad.isEnabled = true
+                    if (!hasRows && !grid.isInTouchMode && (grid.hasFocus() || activity.currentFocus == null)) {
+                        retryLoad.requestFocus()
+                    }
+                }
             }
         }
     }
 
-    /** The few games each of Home's shelves shows: the ones played last, and the ones marked as favourites. */
-    class Shelves(val continuePlaying: List<GameRow>, val favourites: List<GameRow>)
+    /** The bounded lists shown on the Home shelves. */
+    class Shelves(
+        val continuePlaying: List<GameRow>,
+        val favourites: List<GameRow>,
+        val recentlyAdded: List<GameRow>,
+        val engineLines: Map<String, List<GameRow>>,
+        val playlists: List<Pair<GameLibraryStore.Playlist, List<GameRow>>>,
+    )
 
-    /** Reads the shelves on the worker thread and hands them to [onResult] on the main thread. */
-    fun loadShelves(onResult: (Shelves) -> Unit) {
+    /** Reads shelves for the current library query, returning null if they could not be read. */
+    fun loadShelves(onResult: (Shelves?) -> Unit) {
+        val gen = generation.get()
         background {
+            if (gen != generation.get()) return@background
             val shelves = runCatching {
                 Shelves(
-                    continuePlaying = library.query(LibraryFilter(sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE).filter { it.playedAt > 0 },
+                    continuePlaying = library.query(LibraryFilter(sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE, playedOnly = true),
                     favourites = library.query(LibraryFilter(favourites = true, sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE),
+                    recentlyAdded = library.query(LibraryFilter(sort = SortOrder.RECENTLY_ADDED), SHELF_SIZE),
+                    engineLines = library.engineLineShelves(SHELF_SIZE),
+                    playlists = library.playlistShelves(SHELF_SIZE),
                 )
-            }.getOrNull() ?: return@background
-            Async.onMain(activity) { onResult(shelves) }
+            }.getOrNull()
+            Async.onMain(activity) {
+                if (gen == generation.get()) onResult(shelves)
+            }
         }
     }
 
@@ -197,10 +266,7 @@ class LibraryBrowser(
             reload()
         } else if (!reloadScheduled) {
             reloadScheduled = true
-            main.postDelayed({
-                reloadScheduled = false
-                reload()
-            }, wait)
+            main.postDelayed(reloadAfterScanProgress, wait)
         }
     }
 
@@ -228,8 +294,17 @@ class LibraryBrowser(
 
     private class Loaded(val rows: List<GameRow>, val supports: List<Support>, val total: Int)
 
-    private fun render(loaded: Loaded) {
-        val keep = selectedRow()?.path
+    private fun render(loaded: Loaded, query: LibraryFilter) {
+        retryLoad.visibility = View.GONE
+        summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        val selected = selectedRow()
+        val keep = pendingSelection ?: selected?.path
+        val previousPosition = grid.selectedItemPosition.takeIf {
+            renderedFilter == query && grid.hasFocus() && selected != null && it >= 0
+        }
+        val firstVisiblePath = if (renderedFilter == query) adapter.rowAt(grid.firstVisiblePosition)?.path else null
+        renderedFilter = query
+        pendingSelection = null
         total = loaded.total
         adapter.submit(loaded.rows, loaded.supports)
         if (loaded.total == 0) {
@@ -245,14 +320,22 @@ class LibraryBrowser(
         empty.visibility = if (loaded.rows.isEmpty()) View.VISIBLE else View.GONE
         empty.setText(if (loaded.total == 0) emptyText else R.string.search_no_matches)
         val narrowing = filtersOn(filter)
+        clearSearchAndFilters.visibility = if (
+            loaded.rows.isEmpty() && loaded.total > 0 && (filter.text.isNotBlank() || narrowing > 0)
+        ) View.VISIBLE else View.GONE
         filterButton.text = if (narrowing == 0) activity.getString(R.string.filter_button) else activity.getString(R.string.filter_button_count, narrowing)
         val index = keep?.let { path -> loaded.rows.indexOfFirst { it.path == path } } ?: -1
+        val firstVisibleIndex = firstVisiblePath?.let { path -> loaded.rows.indexOfFirst { it.path == path } } ?: -1
         val restored = pendingFirst
         pendingFirst = null
-        if (restored != null && loaded.rows.isNotEmpty()) {
-            grid.setSelection(restored.coerceAtMost(loaded.rows.size - 1))
-        } else if (index >= 0) {
+        if (index >= 0) {
             grid.setSelection(index)
+        } else if (restored != null && loaded.rows.isNotEmpty()) {
+            grid.setSelection(restored.coerceAtMost(loaded.rows.size - 1))
+        } else if (previousPosition != null && loaded.rows.isNotEmpty()) {
+            grid.setSelection(previousPosition.coerceAtMost(loaded.rows.lastIndex))
+        } else if (firstVisibleIndex >= 0) {
+            grid.setSelection(firstVisibleIndex)
         }
         onLoaded()
     }
@@ -327,17 +410,14 @@ class LibraryBrowser(
     private fun pickEngine() {
         val scope = filter.scope
         val root = filter.root
-        background {
-            val counts = runCatching { library.engineCounts(scope, root) }.getOrDefault(emptyList())
-            Async.onMain(activity) {
-                val sheet = Sheet(activity).title(R.string.filter_engine)
-                sheet.choice(activity.getString(R.string.filter_all), current = filter.engine == null) { setEngine(null) }
-                counts.forEach { (engine, count) ->
-                    val key = engine ?: LibraryFilter.NO_ENGINE
-                    sheet.choice(engineName(key) ?: key, "$count", current = filter.engine == key) { setEngine(key) }
-                }
-                sheet.show()
+        readFilterChoices(R.string.filter_engine, ::pickEngine, { library.engineCounts(scope, root) }) { counts ->
+            val sheet = Sheet(activity).title(R.string.filter_engine)
+            sheet.choice(activity.getString(R.string.filter_all), current = filter.engine == null) { setEngine(null) }
+            counts.forEach { (engine, count) ->
+                val key = engine ?: LibraryFilter.NO_ENGINE
+                sheet.choice(engineName(key) ?: key, "$count", current = filter.engine == key) { setEngine(key) }
             }
+            sheet.show()
         }
     }
 
@@ -379,15 +459,30 @@ class LibraryBrowser(
     private fun pickFolder() {
         val scope = filter.scope
         val root = filter.root
+        readFilterChoices(R.string.filter_folder, ::pickFolder, { library.folderCounts(scope, root) }) { folders ->
+            val sheet = Sheet(activity).title(R.string.filter_folder)
+            sheet.choice(activity.getString(R.string.filter_all), current = filter.folder == null) { setFolder(null) }
+            folders.forEach { (path, count) ->
+                sheet.choice(folderName(path), "$count", current = filter.folder == path) { setFolder(path) }
+            }
+            sheet.show()
+        }
+    }
+
+    private fun <T> readFilterChoices(title: Int, retry: () -> Unit, query: () -> T, show: (T) -> Unit) {
+        val scope = filter.scope
+        val root = filter.root
         background {
-            val folders = runCatching { library.folderCounts(scope, root) }.getOrDefault(emptyList())
+            val result = runCatching(query)
             Async.onMain(activity) {
-                val sheet = Sheet(activity).title(R.string.filter_folder)
-                sheet.choice(activity.getString(R.string.filter_all), current = filter.folder == null) { setFolder(null) }
-                folders.forEach { (path, count) ->
-                    sheet.choice(folderName(path), "$count", current = filter.folder == path) { setFolder(path) }
+                if (filter.scope != scope || filter.root != root) return@onMain
+                result.fold(show) { error ->
+                    Sheet(activity).title(title)
+                        .message(ErrorText.of(activity, error, R.string.library_filter_load_failed))
+                        .choice(android.R.string.cancel) {}
+                        .choice(R.string.library_filter_retry, pick = retry)
+                        .show()
                 }
-                sheet.show()
             }
         }
     }
@@ -563,6 +658,7 @@ class LibraryBrowser(
         private const val STATE_FAVOURITES = "library.favourites"
         const val SHELF_SIZE = 6
         private const val STATE_FIRST = "library.first"
+        private const val STATE_SELECTION = "library.selection"
         private const val SEARCH_DELAY_MS = 250L
         private const val RELOAD_INTERVAL_MS = 1500L
         private const val RESOLVER_MAX_AGE_MS = 15_000L

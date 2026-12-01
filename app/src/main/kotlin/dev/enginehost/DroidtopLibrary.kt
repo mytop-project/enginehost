@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * droidtop's engine games, registered in Enginehost's library (mytop-project/tracker#547;
@@ -19,10 +20,21 @@ object DroidtopLibrary {
     private const val REGISTERED = "registered"
     private const val LAST_SYNC = "lastSync"
 
+    private val observers = CopyOnWriteArrayList<() -> Unit>()
+
+    fun observeChanges(observer: () -> Unit) {
+        observers.addIfAbsent(observer)
+    }
+
+    fun unobserveChanges(observer: () -> Unit) {
+        observers.remove(observer)
+    }
+
     /** Home's own refresh asks at most this often; a connect from droidtop always asks. */
     private const val RESUME_INTERVAL_MS = 10 * 60_000L
 
     /** [sync], unless one ran within [RESUME_INTERVAL_MS]. Blocks: off the main thread. */
+    @Synchronized
     fun syncIfDue(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (System.currentTimeMillis() - prefs.getLong(LAST_SYNC, 0) < RESUME_INTERVAL_MS) return false
@@ -36,6 +48,7 @@ object DroidtopLibrary {
      * person's own choices for it with it. A game the person added themselves is
      * never dropped. True when Home changed. Blocks: off the main thread.
      */
+    @Synchronized
     fun sync(context: Context): Boolean {
         if (!DroidtopSaves.installed(context) || !DroidtopSaves.ensureConnected(context)) return false
         val reply = DroidtopLink.call("library.read", "list_engine_games", JSONObject()) ?: return false
@@ -44,16 +57,19 @@ object DroidtopLibrary {
         }
         if (!data.optBoolean("ready", true)) return false
         val games = data.optJSONArray("games") ?: return false
-        val listed = (0 until games.length()).mapNotNull { games.optJSONObject(it)?.optString("path") }
-            .filter { it.isNotBlank() && File(it).isDirectory }.toSet()
+        val paths = (0 until games.length()).mapNotNull { index ->
+            (games.optJSONObject(index)?.opt("path") as? String)?.takeIf { it.isNotBlank() }
+        }
+        val listed = paths.toSet()
+        val complete = data.optBoolean("complete", true) && paths.size == games.length()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val registered = prefs.getStringSet(REGISTERED, emptySet()).orEmpty().toMutableSet()
         val store = GameLibraryStore(context)
         val onHome = store.addedPaths()
-        val added = (listed - onHome).toList()
+        val added = (listed - onHome).filter { File(it).isDirectory }
         store.addPaths(added)
         registered += added
-        val dropped = if (data.optBoolean("complete", true)) {
+        val dropped = if (complete) {
             registered.filter { it !in listed && !File(it).exists() }
         } else {
             emptyList()
@@ -61,7 +77,11 @@ object DroidtopLibrary {
         if (dropped.isNotEmpty()) store.remove(dropped)
         registered -= dropped.toSet()
         prefs.edit().putStringSet(REGISTERED, registered).putLong(LAST_SYNC, System.currentTimeMillis()).apply()
-        if (added.isNotEmpty() || dropped.isNotEmpty()) Log.i(TAG, "droidtop's games: ${added.size} registered, ${dropped.size} dropped")
-        return added.isNotEmpty() || dropped.isNotEmpty()
+        val changed = added.isNotEmpty() || dropped.isNotEmpty()
+        if (changed) {
+            Log.i(TAG, "droidtop's games: ${added.size} registered, ${dropped.size} dropped")
+            observers.forEach { it() }
+        }
+        return changed
     }
 }

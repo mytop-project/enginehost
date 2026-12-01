@@ -4,12 +4,19 @@ name: Conformance on an emulator
 # commit's Enginehost and each family's published unstable core run the MIT test games in
 # test-games/ on an x86_64 emulator, through the core harness (docs/core-harness.md). Nightly, and
 # by hand on any branch. It plays only the games written for it: games from the owner's library are
-# tested on the rig, never here.
+# tested on the rig, never here. Which Enginehost: the nightly, and a by-hand run, build and test each
+# release channel, unstable, testing and stable, or the one channel picked (the owner, 2026-11-29: "We
+# also need those tests to check all three channels"); a push of the harness tests the commit pushed.
 on:
   schedule:
     - cron: "41 3 * * *"
   workflow_dispatch:
     inputs:
+      channel:
+        description: The channel to build and test, or this-branch for the dispatch branch except develop
+        type: choice
+        options: [all, unstable, testing, stable, this-branch]
+        default: all
       lockdown:
         # The #550 rollout's middle step for a core that runs unsandboxed: play its test game
         # with the lockdown forced on (debug.enginehost.lockdown 1), before it declares
@@ -26,9 +33,9 @@ on:
         type: boolean
         default: false
   # A change to the harness (its scripts and the debug build's adb hooks), the test games or this
-  # workflow is run where it is pushed.
+  # workflow is run when pushed to a release channel.
   push:
-    branches-ignore: [develop]
+    branches: [unstable, testing, stable]
     paths:
       - ".github/workflows/conformance-emulator.yml"
       - "tools/core-harness/**"
@@ -44,13 +51,21 @@ concurrency:
 
 jobs:
   emulator:
-    if: github.ref != 'refs/heads/develop'
+    # Dispatching from develop can check the release channels, but cannot build develop itself.
+    if: github.ref != 'refs/heads/develop' || (github.event_name != 'push' && inputs.channel != 'this-branch')
+    name: ${{ matrix.ref }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # A push: the commit pushed. By hand: the channel picked, the branch started on, or all three. Nightly: all three.
+        ref: ${{ fromJSON(github.event_name == 'push' && format('["{0}"]', github.ref_name) || (inputs.channel == 'this-branch' && format('["{0}"]', github.ref_name)) || (inputs.channel != '' && inputs.channel != 'all' && format('["{0}"]', inputs.channel)) || '["unstable","testing","stable"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
       - name: Checkout (with submodules)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event_name == 'push' && github.sha || matrix.ref }}
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
@@ -139,13 +154,14 @@ jobs:
       - name: Summarise
         if: always()
         run: |
+          echo "### ${{ matrix.ref }}" >> "$GITHUB_STEP_SUMMARY"
           if [ -f results/report.md ]; then cat results/report.md >> "$GITHUB_STEP_SUMMARY"; else echo "No report was written." >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: conformance-emulator
+          name: conformance-emulator-${{ matrix.ref }}
           path: |
             results
             godot-export

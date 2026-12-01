@@ -49,6 +49,7 @@
 
         <TextView
             android:id="@+id/trustIntro"
+            android:accessibilityLiveRegion="polite"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/eh_space_xs"
@@ -74,11 +75,19 @@
 
         <TextView
             android:id="@+id/emptyState"
+            android:accessibilityLiveRegion="polite"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/eh_space_m"
             android:text="@string/trust_empty"
             android:textAppearance="@style/TextAppearance.Enginehost.Body"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/retryInstalledCores"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/plugin_updates_load_retry"
             android:visibility="gone" />
 
     </LinearLayout>

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
+import android.os.DeadObjectException
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -55,10 +56,11 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     private var frameBufferPfd: ParcelFileDescriptor? = null
     private var frameBufferFile: File? = null
     private var frameBytes: ByteArray = ByteArray(0)
-    private var stepping = false
+    @Volatile private var stepping = false
+    private var activityResumed = false
 
     /** A frame has reached the screen: an engine's [EngineHost.fail] from here on is the game stopping, not a failed start. */
-    @Volatile private var showedGame = false
+    private var showedGame = false
     private var audioBridge: IsolatedAudioBridge? = null
     /**
      * Set once by [start]; also used from [frameStep] when the isolated
@@ -72,6 +74,25 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
      * shown at all.
      */
     private var onLaunchFailure: ((String) -> Unit)? = null
+    private var runtimeFailureReported = false
+
+    private fun finishRuntime() {
+        stepping = false
+        audioBridge?.pausePlayback()
+        activity.finish()
+    }
+
+    private fun reportRuntimeStopped(message: String) {
+        if (runtimeFailureReported || !Async.alive(activity)) return
+        runtimeFailureReported = true
+        stepping = false
+        audioBridge?.pausePlayback()
+        if (showedGame) {
+            activity.failAndFinish(RuntimeActivity.GAME_STOPPED + message)
+        } else {
+            onLaunchFailure?.invoke(message) ?: activity.finish()
+        }
+    }
 
     fun start(
         installed: InstalledPlugin,
@@ -108,19 +129,22 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 Log.e(TAG, "isolated runtime did not start or show a picture in time; giving up on it")
                 connection?.let { runCatching { activity.unbindService(it) } }
                 connection = null
-                onFailure("The isolated runtime did not start in time")
+                if (Async.alive(activity)) onFailure("The isolated runtime did not start in time")
             }
         }
         watchdogHandler.postDelayed(watchdog, INIT_TIMEOUT_MS)
-        fun settle(block: () -> Unit) {
+        fun settle(block: () -> Unit): Boolean {
             if (settled.compareAndSet(false, true)) {
                 watchdogHandler.removeCallbacks(watchdog)
                 block()
-            } // else: the watchdog already ended this launch; nothing further to do with a late result.
+                return true
+            }
+            return false
         }
 
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                if (connection !== this || settled.get()) return
                 val svc = IEngineRuntimeService.Stub.asInterface(binder)
                 service = svc
                 val initRunnable = Runnable {
@@ -146,7 +170,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                 gameFolder.absolutePath, installed.writesGameFolder, saveFolder.absolutePath,
                                 bridge?.pluginSideBuffer(), bridge?.sampleRate ?: 0,
                                 sandboxBroker, sandboxLearn,
-                                HostRuntimeCallback(activity) { showedGame },
+                                HostRuntimeCallback(activity, ::reportRuntimeStopped, ::finishRuntime),
                             )
                         } finally {
                             // AIDL duplicates each descriptor across the binder call; this
@@ -165,6 +189,9 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                         }
                         val width = svc.pixelWidth()
                         val height = svc.pixelHeight()
+                        val pixelCount = width.toLong() * height
+                        val validFrameSize = width in 1..MAX_FRAME_EDGE && height in 1..MAX_FRAME_EDGE &&
+                            pixelCount <= MAX_FRAME_PIXELS
                         // dq-sandbox-05 (BlueStacks): step() used to carry the
                         // whole frame as an `out int[] pixels` Binder array --
                         // CatSystem2's default 1024x576 is ~2.25MB, sent 60
@@ -177,7 +204,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                         // doc comment), created only once width/height are
                         // known, exactly like the audio ring is sized only
                         // once a real sample rate is known.
-                        val frameFile = if (width > 0 && height > 0) {
+                        val frameFile = if (validFrameSize) {
                             runCatching {
                                 File.createTempFile("enginehost-frame", ".buf", activity.cacheDir).also {
                                     it.deleteOnExit()
@@ -189,24 +216,37 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                         val framePfd = frameFile?.let {
                             runCatching { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE) }.getOrNull()
                         }
-                        framePfd?.let { runCatching { svc.setFrameBuffer(it) } }
-                        settle {
-                            Async.onMain(activity) {
-                                if (width <= 0 || height <= 0 || framePfd == null) {
-                                    bridge?.close()
-                                    framePfd?.let { runCatching { it.close() } }
-                                    frameFile?.let { runCatching { it.delete() } }
+                        val frameBufferAttached = framePfd?.let {
+                            runCatching { svc.setFrameBuffer(it, width, height) }
+                                .onFailure { error -> Log.w(TAG, "Isolated frame buffer handoff failed", error) }
+                                .isSuccess
+                        } == true
+                        fun discardStartupBuffers() {
+                            bridge?.close()
+                            framePfd?.let { runCatching { it.close() } }
+                            frameFile?.let { runCatching { it.delete() } }
+                        }
+                        val accepted = settle {
+                            watchdogHandler.post {
+                                if (!Async.alive(activity) || service !== svc) {
+                                    discardStartupBuffers()
+                                    if (Async.alive(activity) && connection != null) {
+                                        onFailure("The isolated runtime disconnected during startup")
+                                    }
+                                    return@post
+                                }
+                                if (!validFrameSize || !frameBufferAttached) {
+                                    discardStartupBuffers()
                                     onFailure(
-                                        if (width <= 0 || height <= 0) "The isolated runtime reported no picture size"
+                                        if (!validFrameSize) "The isolated runtime reported an unsupported picture size"
                                         else "Could not set up the isolated runtime's frame buffer",
                                     )
-                                    return@onMain
+                                    return@post
                                 }
                                 audioBridge = bridge
-                                bridge?.startPlayback()
                                 frameBufferPfd = framePfd
                                 frameBufferFile = frameFile
-                                pixels = IntArray(width * height)
+                                pixels = IntArray(pixelCount.toInt())
                                 frameWidth = width
                                 val frameView = IsolatedFrameView(
                                     activity, width, height,
@@ -218,6 +258,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                 beginLoop()
                             }
                         }
+                        if (!accepted) discardStartupBuffers()
                     } catch (e: Throwable) {
                         Log.e(TAG, "isolated runtime init failed", e)
                         settle { Async.onMain(activity) { onFailure(e.message ?: e.javaClass.simpleName) } }
@@ -227,7 +268,20 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
             }
 
             override fun onServiceDisconnected(name: ComponentName) {
+                if (connection !== this) return
                 service = null
+                val failedStartup = settle { onFailure("The isolated runtime disconnected during startup") }
+                if (!failedStartup && view != null) {
+                    stepping = false
+                    reportRuntimeStopped("The isolated runtime disconnected while the game was running")
+                }
+            }
+
+            override fun onBindingDied(name: ComponentName) = onServiceDisconnected(name)
+
+            override fun onNullBinding(name: ComponentName) {
+                if (connection !== this) return
+                settle { onFailure("The isolated runtime could not accept the connection") }
             }
         }
         connection = conn
@@ -280,15 +334,28 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     }
 
     fun pause() {
-        stepping = false
-        onLoop { runCatching { service?.pauseRuntime() } }
+        activityResumed = false
+        audioBridge?.pausePlayback()
+        if (loopHandler == null) return
+        onLoop {
+            stepping = false
+            loopHandler?.removeCallbacks(frameStep)
+            runCatching { service?.pauseRuntime() }
+        }
     }
 
     fun resume() {
-        onLoop { runCatching { service?.resumeRuntime() } }
-        if (loopThread != null && !stepping) {
-            stepping = true
-            loopHandler?.post(frameStep)
+        activityResumed = true
+        if (runtimeFailureReported || loopHandler == null) return
+        runCatching { audioBridge?.startPlayback() }
+            .onFailure { Log.w(TAG, "Could not start isolated game audio", it) }
+        onLoop {
+            runCatching { service?.resumeRuntime() }
+            val handler = loopHandler
+            if (handler != null && service != null && !stepping) {
+                stepping = true
+                handler.post(frameStep)
+            }
         }
     }
 
@@ -317,8 +384,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
         val thread = HandlerThread("enginehost-isolated-frame").apply { start() }
         loopThread = thread
         loopHandler = Handler(thread.looper)
-        stepping = true
-        loopHandler?.post(frameStep)
+        if (activityResumed) resume() else pause()
     }
 
     private val frameStep = object : Runnable {
@@ -346,14 +412,10 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 // onLaunchFailure instead, the same on-screen failure path
                 // a launch-time error already uses.
                 stepping = false
-                logIsolatedDeath(error)
+                if (error is DeadObjectException) logIsolatedDeath(error)
+                else Log.e(TAG, "Isolated runtime step failed", error)
                 Async.onMain(activity) {
-                    val onFailure = onLaunchFailure
-                    if (onFailure != null) {
-                        onFailure("the isolated runtime stopped: " + (error.message ?: error.javaClass.simpleName))
-                    } else {
-                        activity.finish()
-                    }
+                    reportRuntimeStopped("The isolated runtime stopped: " + (error.message ?: error.javaClass.simpleName))
                 }
                 return
             }
@@ -364,14 +426,27 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 // same way); the launch screen beneath this one is what the
                 // person sees next.
                 stepping = false
-                Async.onMain(activity) { activity.finish() }
+                Async.onMain(activity, ::finishRuntime)
                 return
             }
             if (band > 0) {
-                readChangedRows(band)
-                showedGame = true
+                try {
+                    readChangedRows(band)
+                } catch (error: Exception) {
+                    stepping = false
+                    Log.e(TAG, "Could not read isolated frame rows", error)
+                    Async.onMain(activity) { reportRuntimeStopped("Could not read the isolated game's picture") }
+                    return
+                }
                 val snapshot = pixels.copyOf()
-                Async.onMain(activity) { view?.applyFrame(snapshot, band) }
+                Async.onMain(activity) {
+                    if (!runtimeFailureReported && connection != null) {
+                        view?.let {
+                            it.applyFrame(snapshot, band)
+                            showedGame = true
+                        }
+                    }
+                }
             }
             loopHandler?.postDelayed(this, FRAME_INTERVAL_MS)
         }
@@ -384,18 +459,18 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
      * frame, matching the row-diff [band] already encodes.
      */
     private fun readChangedRows(band: Int) {
-        val fd = frameBufferPfd ?: return
+        val fd = checkNotNull(frameBufferPfd)
         val width = frameWidth
-        if (width <= 0) return
         val top = band ushr 16
         val rows = band and 0xffff
+        check(width > 0 && rows > 0 && top + rows <= pixels.size / width) { "Invalid changed frame rows" }
         val byteLength = rows * width * 4
         if (frameBytes.size < byteLength) frameBytes = ByteArray(byteLength)
         val byteOffset = top.toLong() * width * 4
         var done = 0
         while (done < byteLength) {
             val n = Os.pread(fd.fileDescriptor, frameBytes, done, byteLength - done, byteOffset + done)
-            if (n <= 0) break
+            check(n > 0) { "Incomplete frame buffer read" }
             done += n
         }
         ByteBuffer.wrap(frameBytes, 0, byteLength).order(ByteOrder.nativeOrder())
@@ -454,6 +529,8 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
         // isolated launch (dq-sandbox-03: AudioFlinger lookup spinning
         // forever) shows a failure instead of a permanent black screen.
         private const val INIT_TIMEOUT_MS = 15_000L
+        private const val MAX_FRAME_EDGE = 8192
+        private const val MAX_FRAME_PIXELS = 4096L * 2160
         private const val PICTURE_TIMEOUT_MS = 60_000L
     }
 }
@@ -461,7 +538,8 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
 /** [IEngineRuntimeCallback]: EngineHost calls that only this ("runtime") process's Activity, vibrator etc. can carry out. */
 private class HostRuntimeCallback(
     private val activity: RuntimeActivity,
-    private val showedGame: () -> Boolean,
+    private val onRuntimeFailure: (String) -> Unit,
+    private val onRuntimeFinished: () -> Unit,
 ) : IEngineRuntimeCallback.Stub() {
     override fun log(priority: Int, tag: String, message: String) {
         Log.println(priority, "enginehost/$tag", message)
@@ -476,7 +554,7 @@ private class HostRuntimeCallback(
     }
 
     override fun finish() {
-        Async.onMain(activity) { activity.finish() }
+        Async.onMain(activity, onRuntimeFinished)
     }
 
     override fun restart(arguments: Array<String>) {
@@ -487,7 +565,7 @@ private class HostRuntimeCallback(
                     .putExtra(RuntimeActivity.EXTRA_RESTART, true)
                     .putExtra(RuntimeActivity.EXTRA_RESTART_ARGUMENTS, arguments),
             )
-            activity.finish()
+            onRuntimeFinished()
         }
     }
 
@@ -500,7 +578,6 @@ private class HostRuntimeCallback(
     override fun replaceText(event: String): String? = GameText.replace(event)
 
     override fun fail(message: String) {
-        val prefix = if (showedGame()) RuntimeActivity.GAME_STOPPED else RuntimeActivity.STARTUP_FAILED
-        Async.onMain(activity) { activity.failAndFinish(prefix + message) }
+        Async.onMain(activity) { onRuntimeFailure(message) }
     }
 }

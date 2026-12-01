@@ -19,9 +19,11 @@ import java.util.Date
 
 /** Complete available-release list plus preloaded and custom GitHub origins. */
 class PluginCatalogActivity : EnginehostActivity() {
-    /** The first release on offer; refreshing the catalog while there is none. */
+    /** The first release on offer, or an enabled catalog control. */
     override fun primaryAction(): View? =
-        firstSelectable(findViewById(R.id.releaseList)) ?: findViewById(R.id.refreshButton)
+        firstSelectable(findViewById(R.id.releaseList))
+            ?: findViewById<View>(R.id.refreshButton)?.takeIf { it.isEnabled }
+            ?: findViewById(R.id.backButton)
 
     private lateinit var origins: PluginOriginStore
     private lateinit var cache: PluginCatalogCache
@@ -44,9 +46,11 @@ class PluginCatalogActivity : EnginehostActivity() {
     private lateinit var quickAddEmpty: TextView
 
     private var refreshing = false
+    private var refreshGeneration = 0
     private var autoAttempted = false
-    /** One automatic refresh per visit when the stored catalogs are old, so an install never picks a build that is no longer current. */
-    private var staleRefreshAttempted = false
+    /** Whether this visit has already tried refreshing the catalog. */
+    private var automaticRefreshAttempted = false
+    private var catalogRefreshError: String? = null
     @Volatile private var requestedConfig: EngineConfig? = null
 
     /** Whether [requestedConfig] was read; it is read once, by the first render's worker. */
@@ -95,12 +99,15 @@ class PluginCatalogActivity : EnginehostActivity() {
      * from the trust screen redraws it as installed (mytop-project/tracker#286).
      */
     private val installing = mutableSetOf<String>()
+    private var bulkInstallProgress: String? = null
 
     /** Leaving the catalog a launch stopped at, with no install running, ends that launch. */
     override fun onDestroy() {
         if (::releaseList.isInitialized) releaseRows.cancel()
-        if (isFinishing && intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false) && !PluginInstaller.isInstalling()) {
-            PendingPluginLaunchStore(this).clear()
+        val returnsToApproval = intent.getBooleanExtra(EXTRA_RETURN_TO_APPROVAL, false)
+        val resumesLaunch = intent.getBooleanExtra(PendingPluginLaunchStore.EXTRA_RESUMES, false)
+        if (isFinishing && !returnsToApproval && resumesLaunch && !PluginInstaller.isInstalling()) {
+            PendingPluginLaunchStore(this).clearFor(intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID))
         }
         super.onDestroy()
     }
@@ -187,20 +194,36 @@ class PluginCatalogActivity : EnginehostActivity() {
 
     private fun intro(): String = launchedFor()?.let { getString(R.string.catalog_for_game, it) } ?: getString(R.string.catalog_intro)
 
+    private fun catalogStatus(): String {
+        bulkInstallProgress?.let { return it }
+        catalogRefreshError?.let { return it }
+        val current = origins.all().toSet()
+        val outcomes = lastOutcomes.filterKeys { it in current }
+        return if (outcomes.values.any { it is OriginOutcome.Failed }) {
+            refreshSummary(outcomes, pendingUpdates = 0) ?: intro()
+        } else intro()
+    }
+
     private fun render(message: String? = null) {
-        statusText.text = message ?: intro()
+        statusText.text = if (refreshing) getString(R.string.refreshing_message)
+        else bulkInstallProgress ?: message ?: catalogStatus()
         refreshButton.setText(if (refreshing) R.string.refreshing else R.string.refresh_all)
-        refreshButton.isEnabled = !refreshing
+        refreshButton.isEnabled = !refreshing && bulkInstallProgress == null
         catalogStreamValue.text = streamName(updateCheck.stream)
         val generation = ++renderGeneration
         Async.load(this, work = {
             readRequested()
-            runCatching { readSnapshot() }.getOrNull()
+            readSnapshot()
+        }, failed = {
+            if (generation == renderGeneration && !refreshing) {
+                statusText.append("\n")
+                statusText.append(getString(R.string.catalog_load_failed))
+            }
         }) { read ->
-            if (read == null || generation != renderGeneration) return@load
+            if (generation != renderGeneration) return@load
             snapshot = read
             // The game's own title is known once its config is read, here.
-            if (message == null) statusText.text = intro()
+            if (message == null && !refreshing) statusText.text = catalogStatus()
             renderOrigins()
             renderQuickAdd()
             renderSourcesToggle()
@@ -490,24 +513,32 @@ class PluginCatalogActivity : EnginehostActivity() {
                 else -> unmetComponentNote(config, allAvailable) ?: getString(R.string.filtered_no_match)
             }
         }
+        if (requestedConfig == null && intent.hasExtra(EXTRA_GAME_PATH)) {
+            releaseFilterNote.visibility = View.VISIBLE
+            releaseFilterNote.setText(R.string.catalog_game_requirements_unavailable)
+        }
         // Streams less steady than the chosen one that already have
         // something -- the reason a fresh install on Stable (nothing is
         // published there before 1.0) must not just read as an empty,
         // unexplained store.
         val moreAdventurous = StreamAvailability.moreAdventurousWithPlugins(catalogAll, updateCheck.stream)
-        if (available.isEmpty()) {
+        if (available.isEmpty() && !refreshing) {
             releasesEmptyState.visibility = View.VISIBLE
             // A failed refresh is not an empty store. Whether one has ever
             // completed is then the difference between "you have not looked
             // yet" and "there is genuinely nothing there".
-            val failure = lastOutcomes.values.filterIsInstance<OriginOutcome.Failed>().firstOrNull()
+            val failure = lastOutcomes.entries.firstOrNull { it.key in allOrigins && it.value is OriginOutcome.Failed }
             releasesEmptyState.text = when {
-                failure != null -> getString(R.string.releases_unavailable, failureText(failure.reason))
+                catalogRefreshError != null -> getString(R.string.catalog_refresh_failed)
+                failure != null -> {
+                    val reason = failureText((failure.value as OriginOutcome.Failed).reason)
+                    getString(R.string.releases_unavailable, getString(R.string.catalog_origin_failure, failure.key, reason))
+                }
                 !allOrigins.any { it in snapshot?.fetched.orEmpty() } -> getString(R.string.releases_not_loaded)
                 moreAdventurous.isNotEmpty() -> streamEmptyMessage(moreAdventurous)
                 else -> getString(R.string.releases_none_published)
             }
-            renderStreamSwitchActions(if (failure == null) moreAdventurous else emptyList())
+            renderStreamSwitchActions(if (catalogRefreshError == null && failure == null) moreAdventurous else emptyList())
         } else {
             releasesEmptyState.visibility = View.GONE
             renderStreamSwitchActions(emptyList())
@@ -542,28 +573,55 @@ class PluginCatalogActivity : EnginehostActivity() {
         releaseRows.add(toAdd, { (newest, older) -> addRelease(newest, older) }) {
             addInstallAll(toAdd.map { it.first })
             addInstalledFold(mine)
+            if (!releaseList.isInTouchMode) selectPrimaryAction()
         }
         // A catalog stored a while ago may describe builds that have since
         // been replaced; installing from it would fetch the old one by its
         // old checksum. Refresh first, once, and come back here afterwards.
-        if (!staleRefreshAttempted && !refreshing && allOrigins.any { it in snapshot?.stale.orEmpty() }) {
-            staleRefreshAttempted = true
+        val needsCatalog = snapshot?.let { it.fetched.isEmpty() || it.stale.isNotEmpty() } == true
+        if (!automaticRefreshAttempted && !refreshing && bulkInstallProgress == null &&
+            allOrigins.isNotEmpty() && needsCatalog
+        ) {
             refresh()
             return
         }
         // The first match not installed yet: the engine, or, when the engine
         // is already here, the component the game still needs.
         val nextToInstall = matches.firstOrNull { !isInstalled(it.bundleId) }
+        val autoInstall = intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) &&
+            PendingPluginLaunchStore(this).peek()?.let {
+                it.requestId == intent.getStringExtra(PendingPluginLaunchStore.EXTRA_REQUEST_ID)
+            } == true
         if (
-            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && !autoAttempted && nextToInstall != null
+            autoInstall && !autoAttempted && !refreshing && bulkInstallProgress == null &&
+            catalogRefreshError == null && nextToInstall != null && nextToInstall.bundleId !in installing &&
+            lastOutcomes[nextToInstall.origin] !is OriginOutcome.Failed
         ) {
             autoAttempted = true
-            PluginInstaller.install(this, nextToInstall, ::toast) { status ->
-                Async.onMain(this) { statusText.text = status.text }
-            }
+            PluginInstaller.install(
+                this,
+                nextToInstall,
+                startError = installStartCheck(setOf(nextToInstall.origin)),
+                onStarted = {
+                    installing += nextToInstall.bundleId
+                    statusText.setText(R.string.installing)
+                    renderReleases()
+                },
+                onError = { message ->
+                    installing.remove(nextToInstall.bundleId)
+                    if (!refreshing && bulkInstallProgress == null) statusText.text = message
+                    renderReleases()
+                    toast(message)
+                },
+                onStatus = { status ->
+                    Async.onMain(this) {
+                        if (!refreshing && bulkInstallProgress == null) statusText.text = status.text
+                    }
+                },
+            )
         } else if (
-            intent.getBooleanExtra(EXTRA_AUTOINSTALL, false) && matches.isEmpty() &&
-            allAvailable.isEmpty() && !refreshing
+            autoInstall && requestedConfig != null &&
+            allAvailable.isEmpty() && !refreshing && !automaticRefreshAttempted
         ) {
             refresh()
         }
@@ -722,17 +780,50 @@ class PluginCatalogActivity : EnginehostActivity() {
                 // Any build can be installed beside the ones there (owner, 2026-10-16: "Users should
                 // not be tied to only one plugin version"); a game's pluginVersion allowlist picks
                 // among them. Only the very build already installed says so instead.
-                if (isInstalledBuild(installed, build)) {
-                    installButton.setText(R.string.installed)
-                    installButton.isEnabled = false
+                val installedBuild = isInstalledBuild(installed, build)
+                if (installedBuild) installing.remove(build.bundleId)
+                val unavailableLabel = when {
+                    installedBuild -> getString(R.string.installed)
+                    build.apiVersion != dev.enginehost.api.EnginePluginContract.API_VERSION ->
+                        getString(R.string.requires_api, build.apiVersion)
+                    build.bundleId in installing -> getString(R.string.installing)
+                    else -> null
                 }
-                installButton.setOnClickListener { view ->
-                    view.isEnabled = false
+                if (unavailableLabel != null) {
+                    installButton.text = unavailableLabel
+                }
+                installButton.isEnabled = unavailableLabel == null && !refreshing && bulkInstallProgress == null
+                val idleLabel = installButton.text
+                installButton.setOnClickListener {
+                    if (refreshing || bulkInstallProgress != null || build.bundleId in installing) return@setOnClickListener
+                    installButton.isEnabled = false
                     PluginInstaller.install(
                         this@PluginCatalogActivity,
                         build,
-                        onError = { message -> view.isEnabled = true; toast(message) },
-                        onStatus = { status -> Async.onMain(this@PluginCatalogActivity) { statusText.text = status.text } },
+                        startError = installStartCheck(setOf(build.origin)),
+                        onStarted = {
+                            installing += build.bundleId
+                            installButton.setText(R.string.installing)
+                        },
+                        onError = { message ->
+                            installing.remove(build.bundleId)
+                            if (installButton.isAttachedToWindow) {
+                                installButton.text = idleLabel
+                                installButton.isEnabled = !refreshing && bulkInstallProgress == null
+                                if (installButton.isEnabled && !installButton.isInTouchMode && currentFocus == null) {
+                                    installButton.requestFocus()
+                                }
+                            } else {
+                                renderReleases()
+                            }
+                            if (!refreshing && bulkInstallProgress == null) statusText.text = message
+                            toast(message)
+                        },
+                        onStatus = { status ->
+                            Async.onMain(this@PluginCatalogActivity) {
+                                if (!refreshing && bulkInstallProgress == null) statusText.text = status.text
+                            }
+                        },
                     )
                 }
                 olderList.addView(row)
@@ -784,7 +875,8 @@ class PluginCatalogActivity : EnginehostActivity() {
             else -> getString(R.string.install)
         }
         button.text = idleLabel
-        button.isEnabled = !installedIdle && supportedApi
+        button.isEnabled = !installedIdle && supportedApi &&
+            ((!refreshing && bulkInstallProgress == null) || (update && !updateHere))
         if (installedIdle) {
             // "Installed" is the card's status, not a disabled action,
             // so it wears its own pairing instead of the disabled
@@ -809,6 +901,7 @@ class PluginCatalogActivity : EnginehostActivity() {
                 startActivity(Intent(this, PluginTrustActivity::class.java))
                 return@setOnClickListener
             }
+            if (refreshing || bulkInstallProgress != null) return@setOnClickListener
             // Progress belongs on the card being installed, not in a
             // status line somewhere else on the screen. It starts once the
             // unsandboxed warning, if any, is answered; until then the
@@ -817,12 +910,20 @@ class PluginCatalogActivity : EnginehostActivity() {
             PluginInstaller.install(
                 this@PluginCatalogActivity,
                 plugin,
+                startError = installStartCheck(setOf(plugin.origin)),
                 onError = { message ->
                     Async.onMain(this@PluginCatalogActivity) {
                         installing.remove(plugin.bundleId)
-                        progress.visibility = View.GONE
-                        button.isEnabled = true
-                        button.text = idleLabel
+                        if (button.isAttachedToWindow) {
+                            progress.visibility = View.GONE
+                            button.isEnabled = !refreshing && bulkInstallProgress == null
+                            button.text = idleLabel
+                            if (button.isEnabled && !button.isInTouchMode && currentFocus == null) {
+                                button.requestFocus()
+                            }
+                        } else {
+                            renderReleases()
+                        }
                         toast(message)
                     }
                 },
@@ -885,6 +986,7 @@ class PluginCatalogActivity : EnginehostActivity() {
      */
     private fun addInstallAll(newest: List<AvailablePlugin>) {
         if (intent.getBooleanExtra(EXTRA_SELECTION_ONLY, false) || requestedConfig != null) return
+        if (bulkInstallProgress != null) return
         val installedIds = snapshot?.installed.orEmpty().map { it.bundleId }.toSet()
         val missing = newest.filter {
             it.bundleId !in installedIds && it.bundleId !in installing &&
@@ -893,41 +995,74 @@ class PluginCatalogActivity : EnginehostActivity() {
         if (missing.size < 2) return
         val button = layoutInflater.inflate(R.layout.item_primary_button, releaseList, false) as Button
         button.text = getString(R.string.install_all, missing.size)
+        button.isEnabled = !refreshing
         button.setOnClickListener {
-            UnsandboxedWarning.beforeInstall(this, missing, proceed = { installAll(missing) }, cancel = {})
+            if (refreshing) return@setOnClickListener
+            val startError = installStartCheck(missing.mapTo(mutableSetOf()) { it.origin })
+            UnsandboxedWarning.beforeInstall(this, missing, proceed = {
+                val error = startError() ?: getString(R.string.catalog_install_selection_changed).takeIf {
+                    val installedNow = snapshot?.installed.orEmpty().mapTo(mutableSetOf()) { it.bundleId }
+                    missing.any { it.bundleId in installedNow || it.bundleId in installing }
+                }
+                if (error != null) toast(error) else installAll(missing)
+            }, cancel = {})
         }
         releaseList.addView(button)
     }
 
     /** Installs [plugins] one after another off the main thread, then opens Plugins, where they wait for approval. */
     private fun installAll(plugins: List<AvailablePlugin>) {
+        if (refreshing || bulkInstallProgress != null) return
+        bulkInstallProgress = getString(R.string.install_all_progress, 1, plugins.size)
+        statusText.text = bulkInstallProgress
+        refreshButton.isEnabled = false
         installing += plugins.map { it.bundleId }
         renderReleases()
         Async.load(this, work = {
-            plugins.mapNotNull { plugin ->
+            plugins.mapIndexedNotNull { index, plugin ->
+                if (index > 0) Async.onMain(this) {
+                    bulkInstallProgress = getString(R.string.install_all_progress, index + 1, plugins.size)
+                    if (!refreshing) statusText.text = bulkInstallProgress
+                }
                 runCatching { PluginInstaller.installQuietly(this, plugin) }.exceptionOrNull()
             }
         }) { failures ->
+            bulkInstallProgress = null
             installing -= plugins.map { it.bundleId }.toSet()
-            if (failures.isNotEmpty()) {
-                toast(
-                    getString(
-                        R.string.install_all_done,
-                        plugins.size - failures.size,
-                        failures.size,
-                        ErrorText.of(this, failures.last(), R.string.core_install_failed),
-                    ),
+            val summary = if (failures.isEmpty()) null else {
+                getString(
+                    R.string.install_all_done,
+                    plugins.size - failures.size,
+                    failures.size,
+                    ErrorText.of(this, failures.last(), R.string.core_install_failed),
                 )
             }
-            render()
-            if (failures.size < plugins.size) startActivity(Intent(this, PluginTrustActivity::class.java))
+            render(summary)
+            if (failures.size < plugins.size) {
+                summary?.let { toast(it) }
+                startActivity(Intent(this, PluginTrustActivity::class.java))
+            }
+        }
+    }
+
+    private fun installStartCheck(selectedOrigins: Set<String>): () -> String? {
+        val generation = refreshGeneration
+        val stream = updateCheck.stream
+        return {
+            if (refreshing || bulkInstallProgress != null || generation != refreshGeneration ||
+                stream != updateCheck.stream || !origins.all().containsAll(selectedOrigins)
+            ) {
+                getString(R.string.catalog_install_selection_changed)
+            } else null
         }
     }
 
     private fun refresh() {
-        if (refreshing) return
+        if (refreshing || bulkInstallProgress != null) return
+        refreshGeneration++
+        automaticRefreshAttempted = true
         refreshing = true
-        render(getString(R.string.refreshing_message))
+        render()
         Async.load(this, work = {
             // runAll, not run(origins.all()): an official repository the index
             // has just introduced is part of this refresh, and the third-party
@@ -938,13 +1073,22 @@ class PluginCatalogActivity : EnginehostActivity() {
                 // origin, and it changes about never. Ask only when this
                 // origin actually published something, or when the screen has
                 // nothing to show for it yet.
-                if (outcome is OriginOutcome.Updated || directory.describe(origin) == null) directory.refresh(origin)
+                if (outcome !is OriginOutcome.Failed &&
+                    (outcome is OriginOutcome.Updated || directory.describe(origin) == null)
+                ) {
+                    directory.refresh(origin)
+                }
             }
             // Counted the way Home counts them (PluginUpdateCheck.pending), so
             // the two screens cannot disagree about whether updates exist.
             outcomes to runCatching { updateCheck.pending().size }.getOrDefault(0)
+        }, failed = { error ->
+            refreshing = false
+            catalogRefreshError = ErrorText.of(this, error, R.string.catalog_refresh_failed)
+            render()
         }) { (outcomes, pending) ->
             refreshing = false
+            catalogRefreshError = null
             lastOutcomes = outcomes
             render(refreshSummary(outcomes, pending))
         }
@@ -975,10 +1119,12 @@ class PluginCatalogActivity : EnginehostActivity() {
         }
         val reasons = failed.values.map { failureText((it as OriginOutcome.Failed).reason) }.distinct()
         if (failed.size == outcomes.size && reasons.size == 1) return reasons.first()
+        val details = failed.entries.joinToString("\n") { (origin, outcome) ->
+            getString(R.string.catalog_origin_failure, origin, failureText((outcome as OriginOutcome.Failed).reason))
+        }
         return getString(
-            R.string.refreshed_partial,
-            failed.keys.joinToString { it.substringAfterLast('/') },
-            reasons.joinToString(" "),
+            if (failed.size == outcomes.size) R.string.releases_unavailable else R.string.refreshed_partial,
+            details,
         )
     }
 
@@ -1027,6 +1173,7 @@ class PluginCatalogActivity : EnginehostActivity() {
         private const val PROGRESS_STEPS = 1000
 
         const val EXTRA_GAME_PATH = "dev.enginehost.catalog.GAME_PATH"
+        internal const val EXTRA_RETURN_TO_APPROVAL = "dev.enginehost.catalog.RETURN_TO_APPROVAL"
         const val EXTRA_CALLER_CONFIG = "dev.enginehost.catalog.CALLER_CONFIG"
         const val EXTRA_AUTOINSTALL = "dev.enginehost.catalog.AUTOINSTALL"
         private const val REQUEST_BUNDLE_FILE = 4711

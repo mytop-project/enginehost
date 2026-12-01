@@ -26,6 +26,8 @@ class SavesInfo(
     val sources: List<File> = emptyList(),
     /** Where this game's backups are kept ([SaveBackups.folderFor]). */
     val backups: File? = null,
+    /** Known locations a restore can recreate, including folders that are currently absent. */
+    val restoreSources: List<File> = sources,
 )
 
 /**
@@ -109,20 +111,29 @@ object GameSectionsLoader {
         val backups = SaveBackups.folderFor(store.rootFor(config.engine), folder)
         if (place == SaveFolders.Place.BESIDE_THE_GAME) {
             val engineFolder = GameRunner.engineFolder(folder, config)
-            val declared = core?.gameWrites.orEmpty().map { File(engineFolder, it) }.filter { it.isDirectory }
-            return SavesInfo(true, folder, 0L, -1L, declared, backups)
+            val base = runCatching { engineFolder.canonicalFile }.getOrNull()
+            val declared = if (base == null) emptyList() else core?.gameWrites.orEmpty()
+                .filter(GameWrites::isSubFolder)
+                .map { File(base, it) }
+                .distinct()
+                .filter { path -> runCatching { path.canonicalFile == path }.getOrDefault(false) }
+            return SavesInfo(true, folder, 0L, -1L, declared.filter { it.isDirectory }, backups, declared)
         }
         // Located, not made: a folder that is not there yet simply has nothing in it.
         val saves = store.saveFolderPathFor(config)
+        val synced = SaveLocationStore.syncedFolderIn(store.rootFor(config.engine), folder)
+        val restoreSources = listOf(saves, synced)
+            .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+        val sources = restoreSources.filter { it.isDirectory }
         var latest = 0L
         var bytes = 0L
         var seen = 0
-        for (file in saves.walkTopDown()) {
+        for (file in sources.asSequence().flatMap { it.walkTopDown() }) {
             if (++seen > MEASURE_LIMIT) break
             if (!file.isFile) continue
             latest = maxOf(latest, file.lastModified())
             bytes += file.length()
         }
-        return SavesInfo(false, saves, latest, bytes, listOf(saves).filter { it.isDirectory }, backups)
+        return SavesInfo(false, saves, latest, bytes, sources, backups, restoreSources)
     }
 }

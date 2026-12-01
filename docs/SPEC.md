@@ -77,10 +77,15 @@ them".
   added a few per frame (`RowBatches`), as on Add a core (#620 E1).
   Opened for one core (a launch that stopped for its approval, or an install),
   the pad starts on its Approve, not on Details; opened by a launch, the line
-  under the title names the game and says it starts once the core is approved
+  under the title names the game and explains how to continue with core approval
   (`trust_for_game`, as the catalog's `catalog_for_game`). Without either the
   screen read as the plain Cores page and the launch seemed to have stopped
   for nothing (BlueStacks rig, 2026-11-27, mytop-project/tracker#967).
+  Approval resumes only the pending launch checked against the approved core.
+  If another launch replaces it during that check, the new request stays pending.
+  Each catalog or approval detour carries the request ID of the launch it represents.
+  Closing an older detour leaves a newer request pending.
+  Installing a core renews the pending approval window only for a game that resolves to that core.
   Home's "N core updates" notice opens it on Update all (`EXTRA_UPDATES`): the
   updates follow the installed cards, so without the focus the notice seemed to
   open the approvals list.
@@ -610,7 +615,9 @@ off the main thread after the page itself (`GameSectionsLoader`, drawn by
   (mytop-project/tracker#238, `SaveBackups`, `SavesSheet`):
   - **Back up now** copies the save folders into a new folder named for the moment,
     under `<save location>/save-backups/<game>-<digest>/`. It never writes into a backup
-    that exists.
+    that exists. New backup names use UTC and carry a `Z` marker. Older names without
+    that marker are read as local time, with UTC as a fallback if a time-zone change
+    puts the old timestamp in a daylight-saving gap.
   - **Restore a backup** lists them newest first with their sizes. It asks first, backs
     the current saves up, then copies the backup's files over them. Saves the backup
     doesn't have are kept, and nothing is deleted.
@@ -680,7 +687,10 @@ a game it is "This game", "This engine: <name>" and "Other maps" (a sheet with A
 the other engines); from Settings it is All engines and each installed engine. Engines that read
 the pad themselves are not offered, since nothing here reaches them; one line names them. While
 a button or the shortcut is being captured, a Cancel button shows and Back cancels the capture
-instead of leaving the screen. The shortcut, profile and "read the pad itself" rows are settings,
+instead of leaving the screen.
+A custom shortcut records one or more physical buttons from a single controller. Its press must start fresh
+during play. Recording is cancelled if the activity stops or the held controller disconnects.
+The shortcut, profile and "read the pad itself" rows are settings,
 so they use the secondary button style; a disabled filled button's label uses the secondary text
 colour, readable on its grey fill.
 
@@ -732,6 +742,17 @@ it on the console. docs/plugin-catalog.md, "Publishing: how a bundle becomes a r
 tags and the rest.
 
 ## Add a core has Install all
+
+Add a core tries one automatic refresh per visit when the catalog has sources but has never loaded, or when a source is stale. If the refresh fails, the user can retry with Refresh all.
+
+With no cached releases to display, Add a core shows the refresh in progress and reports failures for the current sources. It offers a channel switch only after it can establish that another channel has releases.
+
+Within the same visit, changing channels or returning from another screen keeps outstanding refresh errors visible for the current catalog sources.
+If reading the saved catalog also fails, the screen shows that error alongside the refresh result. During a refresh, the status continues to show that Enginehost is checking for releases.
+
+While the catalog refreshes, cached release cards remain visible and their install actions wait for the refresh to finish.
+If an install fails after its release card has been rebuilt, the current card clears its installing state and can be retried when the refresh finishes.
+If refresh starts while an install confirmation is open, confirming it asks the user to choose the core again from the refreshed catalog.
 
 After the catalog's cards, when the chosen channel offers two or more cores that are not
 installed, "Install all (N)" installs each one's newest build through the same path as its
@@ -1005,3 +1026,28 @@ All changes land on `develop` first. Pushes to `develop` produce no builds, and 
 Promote a selected set of commits and their dependencies to `unstable` when they are ready for an Unstable build. A full promotion can fast-forward when the histories allow it. After a selective promotion, review the remaining changes and merge or cherry-pick them as appropriate. Promote from `unstable` to `testing`, then from `testing` to `stable`.
 
 Every push to a release branch builds its resulting tip, even if it only changes documentation. Push separately if each commit in a batch needs an individual build. Publishing follows the branch that built the APK. A stale build cannot replace the rolling Testing or Stable release after a newer promotion.
+## Downstream library build diagnostics
+
+The library-check workflow runs the same debug build and unit tests with Gradle info-level repository diagnostics. This distinguishes unavailable plugin artifacts and repository transport failures from compilation failures without changing product dependency versions or enabling debug-level header logging. Source: root coordination, 2026-11-27, following two failed Kotlin2.2.21 resolutions while the same Enginehost main commit built successfully in its app workflow.
+
+The folder scan screen keeps showing progress until the scan controller is idle. A walk summary received before the size pass does not indicate that the scan has finished. If the walk completed and the user stops the scan before or during the size pass, report that the size pass was stopped and keep the results found so far.
+
+If the scan root is missing or Android denies access when checking it, finish the scan and show the folder availability error so the user can choose a different folder or rescan.
+
+If an individual scan result becomes unavailable or access is denied during size measurement, leave its size unset, continue measuring the other results, and report incomplete measurement at the end.
+
+The scan screen offers Stop as the controller's default scan action while results are still loading and a scan can be stopped. After the scan ends, Choose folder becomes available again.
+
+Adding scan results checks that each selected game folder is still available before saving it to Home. The scan screen reports skipped folders and counts only the folders added.
+
+Enginehost keeps previously imported Droidtop games on Home while Droidtop still lists them, including when their folders are temporarily unavailable. A new game needs an available folder to be imported.
+
+Home refreshes and Droidtop connection-triggered library imports run one at a time. The Home refresh checks when the last import finished before deciding whether to request another listing.
+
+A Droidtop library listing with malformed paths can add valid games. Enginehost requires every row to have a game path before using the listing to remove any imports.
+
+Enginehost Home refreshes its visible library when a Droidtop import adds or removes games, including after a background reconnect. If an open game is no longer in the library, Home closes its details pane. Home also classifies newly imported folders in the background so engine details can appear without reopening the screen. A background verification of the selected game does not cancel the controller focus handoff into its details pane. If a refresh removes the focused library row and the filter is unchanged, the controller selection stays at the closest remaining position. With no rows left, focus moves from the grid to the visible recovery action. If a library load fails with no rows available, the Retry control takes controller focus from the empty grid or from an unfocused screen. While retrying, the library status reports that loading or refreshing is in progress.
+
+Unavailable or unreadable folders remain pending for engine classification unless they have a usable game configuration. An analysis error also leaves the folder pending. Each background batch attempts at most 200 folders, including unavailable ones. When more paths are waiting, Home continues from the last attempted path so later readable games still receive engine details without a new visit. A classification result only updates a row that is still pending, preserving removals and completed scans made while detection was running. Home combines requests received during a classification sweep into one follow-up sweep so imports before the active cursor are still processed.
+
+The scan screen offers Add shown only when the visible results match the current filter and folder. It can keep previous results visible while a new query loads or after it fails. A partial bulk add reports the added and unavailable counts together.

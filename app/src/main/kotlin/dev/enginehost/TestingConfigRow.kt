@@ -39,8 +39,13 @@ object TestingConfigRow {
                 .choice(R.string.testing_keep) {
                     // Keep stores the setup: not on the main thread.
                     Async.load(activity, work = {
-                        runCatching { store.keep(folder, GameConfigStore.of(activity)) }.fold(
-                            onSuccess = { activity.getString(R.string.testing_kept) },
+                        runCatching { store.keep(folder, GameConfigStore.of(activity), pending) }.fold(
+                            onSuccess = { cleanup ->
+                                cleanup.fold(
+                                    onSuccess = { activity.getString(R.string.testing_kept) },
+                                    onFailure = { ErrorText.of(activity, it, R.string.testing_saved_draft_remains) },
+                                )
+                            },
                             onFailure = { ErrorText.of(activity, it, R.string.could_not_save) },
                         )
                     }) { message ->
@@ -49,7 +54,10 @@ object TestingConfigRow {
                     }
                 }
                 .choice(R.string.testing_discard) {
-                    Async.load(activity, work = { runCatching { store.discard(folder) } }) {
+                    Async.load(activity, work = { store.discard(folder, pending) }, failed = { error ->
+                        Toast.makeText(activity, ErrorText.of(activity, error, R.string.testing_discard_failed), Toast.LENGTH_LONG).show()
+                        onChanged()
+                    }) {
                         Toast.makeText(activity, R.string.testing_discarded, Toast.LENGTH_LONG).show()
                         onChanged()
                     }

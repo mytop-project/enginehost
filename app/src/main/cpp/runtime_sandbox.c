@@ -24,6 +24,7 @@
  * dies.
  */
 #include <errno.h>
+#include <inttypes.h>
 #include <stddef.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -42,6 +43,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sbx.h"
+#include "sbx_contract.h"
 #endif
 
 #ifndef __NR_io_uring_setup
@@ -173,15 +175,29 @@ Java_dev_enginehost_RuntimeSandbox_lockdown0(JNIEnv *env, jclass clazz, jint fd,
     if (learn) options.flags |= SBX_LOCK_LEARN;
     /* debug.enginehost.audit: the kernel logs every trap (audit type 1326), the record of a trap no handler saw. */
     if (audit) options.flags |= SBX_LOCK_AUDIT;
+    struct sbx_requirements requirements = {
+        .size = sizeof(requirements),
+        .required = SBX_G_FS_MEDIATED | SBX_G_NET_NONE | SBX_G_EXEC_NONE | SBX_G_SIGNALS_SELF | SBX_G_NOT_LEARNING,
+    };
+    const struct sbx_requirements *required = learn ? NULL : &requirements;
+    struct sbx_report confinement = {.size = sizeof(confinement)};
     log_handlers_masking_sigsys();
-    int result = sbx_lockdown(fd, &options);
-    if (result == -EINVAL && audit) {
-        /* Before Linux 4.14 there is no audit flag; a debug switch must not stop the game. */
-        __android_log_print(ANDROID_LOG_WARN, "EnginehostSandbox", "This kernel cannot audit seccomp; locking down without it");
-        options.flags &= ~SBX_LOCK_AUDIT;
-        result = sbx_lockdown(fd, &options);
+    int result = sbx_lockdown_checked(fd, &options, required, &confinement);
+    if (result != 0) {
+        const char *stage = confinement.stage == SBX_REPORT_INSTALL_FAILED ? "installation"
+            : confinement.stage == SBX_REPORT_PLANNED ? "policy negotiation" : "report preparation";
+        __android_log_print(ANDROID_LOG_ERROR, "EnginehostSandbox",
+            "Confinement %s failed (%d): %s, unavailable=0x%" PRIx64 ", blocked=0x%" PRIx64,
+            stage, result, confinement.reason[0] ? confinement.reason : "no additional details",
+            confinement.unavailable, confinement.blocking);
+        close(fd);
+    } else if (confinement.stage == SBX_REPORT_APPLIED) {
+        __android_log_print(ANDROID_LOG_DEBUG, "EnginehostSandbox",
+            "Confinement applied (%s): guarantees=0x%" PRIx64 ", residual=0x%" PRIx64
+            ", unavailable=0x%" PRIx64 ", blocked=0x%" PRIx64,
+            confinement.backend, confinement.effective, confinement.residual,
+            confinement.unavailable, confinement.blocking);
     }
-    if (result != 0) close(fd);
     return result;
 }
 

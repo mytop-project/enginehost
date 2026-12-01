@@ -68,7 +68,7 @@ internal class IsolatedAudioBridge private constructor(
         var done = 0
         while (done < length) {
             val n = Os.pread(ownedFd, dst, dstOff + done, length - done, (offset + done).toLong())
-            if (n <= 0) break
+            check(n > 0) { "Incomplete audio ring read" }
             done += n
         }
     }
@@ -77,12 +77,17 @@ internal class IsolatedAudioBridge private constructor(
         var done = 0
         while (done < length) {
             val n = Os.pwrite(ownedFd, src, srcOff + done, length - done, (offset + done).toLong())
-            if (n <= 0) break
+            check(n > 0) { "Incomplete audio ring write" }
             done += n
         }
     }
 
     fun startPlayback() {
+        val existing = audioTrack
+        if (existing != null) {
+            if (playing) existing.play()
+            return
+        }
         val minBufferBytes = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val bufferBytes = maxOf(minBufferBytes, RING_CAPACITY)
         val track = AudioTrack(
@@ -108,8 +113,13 @@ internal class IsolatedAudioBridge private constructor(
         // own buffer, not the possibly-negative getMinBufferSize error
         // code) first forces the HAL to actually mix zeros for however long
         // it takes the ring reader below to catch up with real audio.
-        track.write(ByteArray(bufferBytes), 0, bufferBytes)
-        track.play()
+        try {
+            track.write(ByteArray(bufferBytes), 0, bufferBytes)
+            track.play()
+        } catch (error: RuntimeException) {
+            runCatching { track.release() }
+            throw error
+        }
         audioTrack = track
         playing = true
         val thread = Thread({
@@ -118,31 +128,52 @@ internal class IsolatedAudioBridge private constructor(
             // starts it over. A fixed 5 ms sleep spun the reader 200 times a second through every
             // silence, a whole menu's worth (mytop-project/tracker#768).
             var idleMs = 1L
-            while (playing) {
-                val writePos = readHeaderInt(OFFSET_WRITE_POS)
-                val readPos = readHeaderInt(OFFSET_READ_POS)
-                val available = writePos - readPos
-                if (available <= 0) {
-                    Thread.sleep(idleMs)
-                    idleMs = minOf(idleMs * 2, IDLE_MAX_MS)
-                    continue
+            try {
+                while (playing) {
+                    val writePos = readHeaderInt(OFFSET_WRITE_POS)
+                    val readPos = readHeaderInt(OFFSET_READ_POS)
+                    val available = writePos - readPos
+                    check(available in 0..RING_CAPACITY) { "Invalid audio ring positions" }
+                    if (available == 0) {
+                        Thread.sleep(idleMs)
+                        idleMs = minOf(idleMs * 2, IDLE_MAX_MS)
+                        continue
+                    }
+                    idleMs = 1L
+                    val toRead = minOf(available, chunk.size)
+                    val start = readPos.toRingOffset()
+                    if (start + toRead <= RING_CAPACITY) {
+                        preadFully(HEADER_SIZE + start, chunk, 0, toRead)
+                    } else {
+                        val first = RING_CAPACITY - start
+                        preadFully(HEADER_SIZE + start, chunk, 0, first)
+                        preadFully(HEADER_SIZE, chunk, first, toRead - first)
+                    }
+                    val written = track.write(chunk, 0, toRead)
+                    when {
+                        written > 0 -> writeHeaderInt(OFFSET_READ_POS, readPos + written)
+                        written == 0 -> Thread.sleep(IDLE_MAX_MS)
+                        else -> {
+                            Log.w(TAG, "Isolated audio output stopped with AudioTrack error $written")
+                            break
+                        }
+                    }
                 }
-                idleMs = 1L
-                val toRead = minOf(available, chunk.size)
-                val start = readPos.toRingOffset()
-                if (start + toRead <= RING_CAPACITY) {
-                    preadFully(HEADER_SIZE + start, chunk, 0, toRead)
-                } else {
-                    val first = RING_CAPACITY - start
-                    preadFully(HEADER_SIZE + start, chunk, 0, first)
-                    preadFully(HEADER_SIZE, chunk, first, toRead - first)
+            } catch (error: Exception) {
+                if (playing) Log.w(TAG, "Could not transfer isolated game audio", error)
+            } finally {
+                if (playing) {
+                    playing = false
+                    runCatching { track.stop() }
                 }
-                track.write(chunk, 0, toRead)
-                writeHeaderInt(OFFSET_READ_POS, readPos + toRead)
             }
         }, "enginehost-isolated-audio")
         playbackThread = thread
         thread.start()
+    }
+
+    fun pausePlayback() {
+        audioTrack?.let { runCatching { it.pause() } }
     }
 
     private fun Int.toRingOffset(): Int {
@@ -152,9 +183,10 @@ internal class IsolatedAudioBridge private constructor(
 
     fun close() {
         playing = false
+        audioTrack?.let { runCatching { it.stop() } }
         playbackThread?.let { runCatching { it.join(500) } }
         playbackThread = null
-        audioTrack?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        audioTrack?.let { runCatching { it.release() } }
         audioTrack = null
         runCatching { Os.close(ownedFd) }
     }

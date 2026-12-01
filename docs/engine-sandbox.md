@@ -2540,7 +2540,10 @@ records of it:
   kernel's audit (`SBX_LOCK_AUDIT`). Every trapped or refused call is logged as
   `audit: type=1326` with its number and address, in logcat or `dmesg`. That
   is the only record of a trap on a thread with SIGSYS blocked, where no code
-  of ours runs. It is noisy; set it back to 0 after the run.
+  of ours runs. It is noisy; set it back to 0 after the run. If lockdown
+  fails with auditing enabled, turn this flag off and launch again in a
+  fresh runtime. A failed installation may have partially changed the
+  old process.
 
 The library's tests reproduce one death the earlier mask fixes did not cover.
 While the handler waits for the broker, another signal's handler makes a

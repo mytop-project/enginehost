@@ -50,6 +50,9 @@ class ConfigEditorActivity : EnginehostActivity() {
     /** A picked folder waiting for all-files access to be granted before it is opened. */
     private var pendingFolder: File? = null
     private var loadedDocument = JSONObject()
+    private var saving = false
+    private var folderRequest = 0
+    private var detectionRequest = 0
 
     private var engine: String? = null
     private var engineContext: String? = null
@@ -338,11 +341,7 @@ class ConfigEditorActivity : EnginehostActivity() {
     private fun pickExecFile() {
         val root = folderPath
         if (root == null) {
-            toast(getString(R.string.exec_unavailable))
-            promptText(R.string.pick_exec_title, execFile) {
-                execFile = it.ifBlank { null }
-                refreshEditors()
-            }
+            typeExecFile()
             return
         }
         browseExecFile(root, root)
@@ -350,18 +349,43 @@ class ConfigEditorActivity : EnginehostActivity() {
 
     /** One folder of the game at a time, listed off the main thread: a game on a card lists slowly. */
     private fun browseExecFile(root: File, current: File) {
+        val request = folderRequest
         Async.load(this, work = {
-            val entries = runCatching { current.listFiles() }.getOrNull().orEmpty()
+            val gamePath = root.canonicalFile.toPath()
+            val directoryPath = current.canonicalFile.toPath()
+            require(directoryPath.startsWith(gamePath)) { "The entry directory is outside the game folder" }
+            val files = current.listFiles() ?: throw java.io.IOException("Could not list the entry file directory")
+            val entries = files.asSequence()
+                .filter { file ->
+                    !java.nio.file.Files.isSymbolicLink(file.toPath()) ||
+                        runCatching { file.canonicalFile.toPath().startsWith(gamePath) }.getOrDefault(false)
+                }
                 .map { BrowsedEntry(it, it.isDirectory) }
                 .sortedWith(compareBy({ !it.directory }, { it.file.name.lowercase() }))
-            val atRoot = runCatching { current.canonicalPath == root.canonicalPath }.getOrDefault(true)
-            entries to atRoot
-        }) { (entries, atRoot) -> showExecEntries(root, current, entries, atRoot) }
+                .toList()
+            entries to (current == root)
+        }, failed = {
+            if (request == folderRequest) typeExecFile()
+        }) { (entries, atRoot) ->
+            if (request == folderRequest) showExecEntries(root, current, entries, atRoot)
+        }
+    }
+
+    private fun typeExecFile() {
+        val request = folderRequest
+        toast(getString(R.string.exec_unavailable))
+        promptText(R.string.pick_exec_title, execFile) {
+            if (request == folderRequest) {
+                execFile = it.ifBlank { null }
+                refreshEditors()
+            }
+        }
     }
 
     private data class BrowsedEntry(val file: File, val directory: Boolean)
 
     private fun showExecEntries(root: File, current: File, entries: List<BrowsedEntry>, atRoot: Boolean) {
+        val request = folderRequest
         val labels = mutableListOf(getString(R.string.exec_clear))
         val actions = mutableListOf<() -> Unit>({
             execFile = null
@@ -383,7 +407,9 @@ class ConfigEditorActivity : EnginehostActivity() {
                 }
             }
         }
-        showItems(R.string.pick_exec_title, labels, actions)
+        showItems(R.string.pick_exec_title, labels, actions.map { action ->
+            { if (request == folderRequest) action() }
+        })
     }
 
     // --- Options: declared entries suggest, custom entries always work ----
@@ -632,14 +658,15 @@ class ConfigEditorActivity : EnginehostActivity() {
      * thread; a card or a large folder used to stall the screen here (mytop-project/tracker#768).
      */
     private fun openFolder(folder: File) {
+        val request = ++folderRequest
         Async.load(this, work = {
             if (!folder.isDirectory) return@load Opened(false, Result.success(null), null)
             Opened(
                 directory = true,
-                current = runCatching { GameConfigs.document(this, folder) },
+                current = runCatching { GameConfigs.document(this, folder, failOnUnreadableFolder = true) },
                 testing = runCatching { TestingConfigStore.of(this).get(folder)?.config }.getOrNull(),
             )
-        }) { opened -> showFolder(folder, opened) }
+        }) { opened -> if (request == folderRequest) showFolder(folder, opened) }
     }
 
     private fun showFolder(folder: File, opened: Opened) {
@@ -647,16 +674,19 @@ class ConfigEditorActivity : EnginehostActivity() {
             toast(getString(R.string.supplied_path_invalid))
             return
         }
+        val current = opened.current.getOrElse { error ->
+            report(R.string.config_needs_attention, ErrorText.of(this, error, R.string.config_read_failed))
+            return
+        }
         folderPath = folder
         folderLabel.text = folder.absolutePath
         editorFields.visibility = View.VISIBLE
-        val current = opened.current.getOrElse {
-            toast(getString(R.string.could_not_open_config, CONFIG_FILE_NAME, it.message))
-            null
-        }
         loadedDocument = current?.json?.let { JSONObject(it.toString()) } ?: JSONObject()
         showConfigSource(folderHasConfig = current?.source == GameConfigs.Source.GAME_FOLDER)
-        if (current == null && opened.current.isSuccess && opened.testing == null) toast(getString(R.string.new_configuration))
+        if (current?.malformed == true) {
+            report(R.string.config_needs_attention, getString(R.string.config_folder_malformed, CONFIG_FILE_NAME))
+        }
+        if (current == null && opened.testing == null) toast(getString(R.string.new_configuration))
         intent.getStringExtra(EXTRA_CONFIG)?.takeIf(String::isNotBlank)?.let { callerConfig ->
             runCatching { mergeMissing(loadedDocument, JSONObject(callerConfig)) }
                 .onFailure { toast(getString(R.string.ignored_invalid_caller, it.message)) }
@@ -692,9 +722,12 @@ class ConfigEditorActivity : EnginehostActivity() {
     }
 
     private fun detect(folder: File) {
+        val selection = folderRequest
+        val request = ++detectionRequest
         detectionLabel.setText(R.string.scanning_supplied)
+        findViewById<Button>(R.id.browseAllPluginsButton).visibility = View.GONE
         Async.load(this, work = { runCatching { EngineDetector.detect(EngineRegistryStore.rows(this), folder) } }) { result ->
-            if (folderPath != folder) return@load
+            if (folderPath != folder || folderRequest != selection || detectionRequest != request) return@load
             result.fold(
                 onSuccess = { detection -> applyDetection(detection) },
                 onFailure = { detectionLabel.text = getString(R.string.detection_failed_manual, it.message) },
@@ -797,48 +830,86 @@ class ConfigEditorActivity : EnginehostActivity() {
      * user explicitly flags to do so, and with a warning" ([GameConfigs]).
      */
     private fun save() {
+        if (saving) return
         val folder = folderPath ?: return report(R.string.could_not_save, getString(R.string.choose_folder_first))
         val document = try {
-            buildDocument().also { EngineConfigReader.parseDocument(it.toString()) }
+            validatedDocument()
         } catch (error: Exception) {
             showDetectedFields(true)
             return report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
         }
         val toFolder = saveToFolderSwitch.isChecked
-        Async.load(this, work = { File(folder, CONFIG_FILE_NAME).isFile }) { folderHasConfig ->
-            if (toFolder && folderHasConfig) {
+        val request = folderRequest
+        setSaving(true)
+        Async.load(this, work = { if (toFolder) FolderConfigFile.readExisting(folder) else null }, failed = { error ->
+            setSaving(false)
+            if (request == folderRequest) {
+                report(R.string.could_not_save, ErrorText.of(this, error, R.string.config_needs_attention))
+            }
+        }) { existing ->
+            setSaving(false)
+            if (request != folderRequest || folderPath != folder) return@load
+            if (existing != null) {
                 Sheet(this).warning()
                     .title(R.string.replace_folder_config_title)
                     .message(R.string.replace_folder_config_message)
-                    .choice(R.string.replace_folder_config_confirm, Sheet.Tone.DANGER) { commitSave(document, folder, toFolder = true) }
+                    .choice(R.string.replace_folder_config_confirm, Sheet.Tone.DANGER) {
+                        if (request == folderRequest) commitSave(document, folder, toFolder = true, expected = existing)
+                    }
                     .choice(R.string.cancel) {}
                     .show()
             } else {
-                commitSave(document, folder, toFolder)
+                commitSave(document, folder, toFolder, expected = null)
             }
         }
     }
 
     /** Writes the setup off the main thread, then says where it went. */
-    private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean) {
+    private fun commitSave(document: JSONObject, folder: File, toFolder: Boolean, expected: ByteArray?) {
+        if (saving || folderPath != folder) return
+        setSaving(true)
         Async.load(this, work = {
+            val drafts = TestingConfigStore.of(this)
+            val pending = drafts.get(folder)
             GameConfigStore.of(this).set(folder, document)
-            if (toFolder) FolderConfigFile.write(folder, document)
-            // Saved is the working config now; a pending test is settled by it.
-            TestingConfigStore.of(this).discard(folder)
-            !toFolder && File(folder, CONFIG_FILE_NAME).isFile
+            val folderError = if (toFolder) runCatching { FolderConfigFile.write(folder, document, expected) }.exceptionOrNull() else null
+            // Settle only the draft that existed before this save began.
+            val cleanupError = if (folderError == null && pending != null) {
+                runCatching { drafts.discard(folder, pending) }.exceptionOrNull()
+                    ?.takeUnless { it is TestingConfigStore.DraftChanged }
+            } else null
+            Triple(File(folder, CONFIG_FILE_NAME).isFile, folderError, cleanupError)
         }, failed = { error ->
+            setSaving(false)
             report(R.string.could_not_save, error.message ?: getString(R.string.config_needs_attention))
-        }) { folderStillApplies ->
+        }) { (folderHasConfig, folderError, cleanupError) ->
+            setSaving(false)
+            if (folderPath != folder) return@load
             loadedDocument = document
             showTestingRow()
-            showConfigSource(folderHasConfig = toFolder || folderStillApplies)
+            showConfigSource(folderHasConfig = folderHasConfig)
+            val folderStillApplies = !toFolder && folderHasConfig
+            if (folderError != null) {
+                val message = ErrorText.of(this, folderError, R.string.folder_config_write_failed)
+                val precedence = if (folderHasConfig) "\n\n" + getString(R.string.folder_config_still_applies) else ""
+                report(R.string.saved_in_enginehost, message + precedence)
+                return@load
+            }
             if (folderStillApplies) {
                 report(R.string.saved_in_enginehost, getString(R.string.folder_config_still_applies))
-            } else {
+            }
+            if (cleanupError != null) {
+                toast(ErrorText.of(this, cleanupError, R.string.testing_saved_draft_remains))
+            } else if (!folderStillApplies) {
                 toast(getString(if (toFolder) R.string.saved_in_enginehost_and_folder else R.string.saved_in_enginehost))
             }
         }
+    }
+
+    private fun setSaving(inProgress: Boolean) {
+        saving = inProgress
+        findViewById<Button>(R.id.saveConfigButton).isEnabled = !inProgress
+        findViewById<Button>(R.id.testConfigButton).isEnabled = !inProgress
     }
 
     /** Says where this game's setup comes from, so a save that does not apply is never a surprise. */
@@ -859,15 +930,39 @@ class ConfigEditorActivity : EnginehostActivity() {
      * begin (a toast was missed entirely on the rig, dq-coordinator-23 F15).
      */
     private fun testRun() {
+        if (saving) return
         val folder = folderPath ?: return report(R.string.test_not_started, getString(R.string.choose_folder_first))
-        try {
-            TestingConfigStore.of(this).set(folder, buildDocument())
-            GameRunner.run(this, folder, testing = true)
-        } catch (error: Exception) {
+        fun reportFailure(error: Throwable) {
             showDetectedFields(true)
-            report(R.string.test_not_started, error.message ?: getString(R.string.config_not_ready))
+            val message = if (error is InvalidEngineConfigException) {
+                error.message ?: getString(R.string.config_not_ready)
+            } else {
+                ErrorText.of(this, error, R.string.config_not_ready)
+            }
+            report(R.string.test_not_started, message)
+        }
+        val document = try {
+            validatedDocument()
+        } catch (error: Exception) {
+            return reportFailure(error)
+        }
+        setSaving(true)
+        Async.load(this, work = { TestingConfigStore.of(this).set(folder, document) }, failed = { error ->
+            setSaving(false)
+            if (folderPath == folder) reportFailure(error)
+        }) {
+            setSaving(false)
+            if (folderPath != folder) return@load
+            try {
+                GameRunner.run(this, folder, testing = true)
+            } catch (error: Exception) {
+                reportFailure(error)
+            }
         }
     }
+
+    private fun validatedDocument(): JSONObject =
+        buildDocument().also { EngineConfigReader.parseDocument(it.toString()) }
 
     /** Game setup's own answer to a pending testing configuration: the row, and the fields show it. */
     private fun showTestingRow() {
