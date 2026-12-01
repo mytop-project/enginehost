@@ -224,6 +224,7 @@ class RuntimeControllerRouter(
 
     /** Fixed for the session: the set is the scope's, and the scope is the game's. */
     private val actions = bindings.actions()
+    private val held = mutableSetOf<Pair<String, Int>>()
 
     fun key(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
@@ -253,9 +254,17 @@ class RuntimeControllerRouter(
 
     private fun dispatch(action: String, value: Float, deviceId: Int, time: Long): Boolean {
         val descriptor = InputDevice.getDevice(deviceId)?.descriptor.orEmpty()
-        return runCatching {
+        val consumed = runCatching {
             plugin()?.onControllerEvent(EngineControllerEvent(action, value, deviceId, descriptor, time)) == true
         }.getOrDefault(false)
+        if (value == 0f) held.remove(action to deviceId)
+        else if (consumed) held.add(action to deviceId)
+        return consumed
+    }
+
+    internal fun releaseHeld() {
+        val time = android.os.SystemClock.uptimeMillis()
+        held.toList().forEach { (action, deviceId) -> dispatch(action, 0f, deviceId, time) }
     }
 
     companion object { private const val DEAD_ZONE = 0.18f }

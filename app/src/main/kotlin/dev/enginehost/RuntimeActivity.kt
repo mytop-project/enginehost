@@ -241,7 +241,10 @@ class RuntimeActivity : FragmentActivity() {
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         controllers.motion(event) || super.dispatchGenericMotionEvent(event)
     override fun onPause() {
-        if (runtimeStarted) callPlugin("pause") { onPause() }
+        if (runtimeStarted) {
+            controllers.releaseHeld()
+            callPlugin("pause") { onPause() }
+        }
         isolatedRuntime?.pause()
         super.onPause()
     }
