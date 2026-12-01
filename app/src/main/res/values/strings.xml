@@ -858,6 +858,7 @@
     <string name="game_stopped_title">%1$s stopped</string>
     <string name="host_stopped_title">Enginehost stopped</string>
     <string name="launch_retry">Try again</string>
+    <string name="launch_recovery_unavailable">%1$s\n\nThis recovery action is unavailable on your device.</string>
     <string name="catalog_refresh_failed">Couldn\'t refresh the core catalog. Try again.</string>
     <string name="catalog_install_selection_changed">The core catalog is refreshing or has changed. Choose the core again after it finishes.</string>
     <string name="catalog_load_failed">Couldn\'t read the saved core catalog. Refresh to try again.</string>

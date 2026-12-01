@@ -1,5 +1,6 @@
 package dev.enginehost
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -80,12 +81,21 @@ class LaunchActivity : EnginehostActivity() {
         setContentView(R.layout.activity_launch)
         findViewById<Button>(R.id.cancelButton).setOnClickListener { cancel() }
         findViewById<Button>(R.id.retryButton).setOnClickListener {
-            val fix = failure?.fix
+            val failed = failure ?: return@setOnClickListener
+            val fix = failed.fix
             if (fix == null) {
                 launch()
-            } else {
+                return@setOnClickListener
+            }
+            try {
                 startActivity(fix)
                 finish()
+            } catch (error: RuntimeException) {
+                if (error !is ActivityNotFoundException && error !is SecurityException) throw error
+                showFailure(
+                    getString(R.string.launch_recovery_unavailable, failed.message),
+                    retry = failed.retry,
+                )
             }
         }
         findViewById<Button>(R.id.reportButton).setOnClickListener { report() }
