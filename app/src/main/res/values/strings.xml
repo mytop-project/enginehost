@@ -25,6 +25,14 @@
     <string name="games_empty">No games yet. Add a folder with your games and Enginehost finds them for you.</string>
     <string name="shelf_continue">Continue playing</string>
     <string name="shelf_favourites">Favourites</string>
+    <string name="playlists">Playlists</string>
+    <string name="playlist_create">Create playlist</string>
+    <string name="playlist_rename">Rename playlist</string>
+    <string name="playlist_delete">Delete playlist</string>
+    <string name="playlist_delete_message">Delete “%1$s”? The games and saves will stay in place.</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="playlist_name_required">Enter a playlist name.</string>
+    <string name="playlist_operation_failed">Could not update playlists. Try again.</string>
     <string name="filter_favourites">Favourites</string>
     <string name="filter_favourites_all">All games</string>
     <string name="filter_favourites_only">Only favourites</string>

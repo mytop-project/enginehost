@@ -165,6 +165,29 @@ internal class LibraryDb private constructor(private val appContext: Context) :
 class GameLibraryStore(context: Context) : ScanStore {
     private val helper = LibraryDb.get(context)
 
+    data class Playlist(val id: Long, val name: String)
+
+    fun playlists(): List<Playlist> = buildList {
+        helper.readableDatabase.rawQuery("SELECT id, name FROM playlists ORDER BY name COLLATE NOCASE, id", null)
+            .use { cursor ->
+                while (cursor.moveToNext()) add(Playlist(cursor.getLong(0), cursor.getString(1)))
+            }
+    }
+
+    fun createPlaylist(name: String) {
+        val values = ContentValues().apply { put("name", name) }
+        helper.writableDatabase.insertOrThrow("playlists", null, values)
+    }
+
+    fun renamePlaylist(id: Long, name: String) {
+        val values = ContentValues().apply { put("name", name) }
+        helper.writableDatabase.update("playlists", values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deletePlaylist(id: Long) {
+        helper.writableDatabase.delete("playlists", "id = ?", arrayOf(id.toString()))
+    }
+
     // ---- Home's library ---------------------------------------------------------
 
     /**

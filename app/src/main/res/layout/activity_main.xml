@@ -41,6 +41,13 @@
             android:drawableStart="@drawable/ic_add"
             android:text="@string/add_games" />
 
+        <Button
+            android:id="@+id/playlistsButton"
+            style="@style/Widget.Enginehost.Button.Tonal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/playlists" />
+
         <Space
             android:layout_width="0dp"
             android:layout_height="0dp"

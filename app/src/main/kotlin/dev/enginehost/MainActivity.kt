@@ -85,6 +85,7 @@ class MainActivity : EnginehostActivity() {
         if (resources.configuration.screenWidthDp >= SizeClass.EXPANDED_MIN_DP) setUpPane(savedInstanceState)
 
         findViewById<Button>(R.id.addGamesButton).setOnClickListener { chooseHowToAdd() }
+        findViewById<Button>(R.id.playlistsButton).setOnClickListener { showPlaylists() }
         findViewById<Button>(R.id.emptyAddFolderButton).setOnClickListener {
             startActivity(Intent(this, GameScanActivity::class.java))
         }
@@ -491,6 +492,57 @@ class MainActivity : EnginehostActivity() {
                 startActivity(Intent(this, GameScanActivity::class.java))
             }
             .show()
+    }
+
+    private fun showPlaylists() {
+        Async.load(this, work = library::playlists, failed = { playlistError() }) { playlists ->
+            Sheet(this).title(R.string.playlists).apply {
+                choice(R.string.playlist_create) { editPlaylistName(null) }
+                playlists.forEach { playlist ->
+                    choice(playlist.name) {
+                        Sheet(this@MainActivity).title(playlist.name)
+                            .choice(R.string.playlist_rename) { editPlaylistName(playlist) }
+                            .choice(R.string.playlist_delete, tone = Sheet.Tone.DANGER) {
+                                Sheet(this@MainActivity).title(R.string.playlist_delete)
+                                    .message(getString(R.string.playlist_delete_message, playlist.name))
+                                    .choice(R.string.cancel) { showPlaylists() }
+                                    .choice(R.string.playlist_delete, tone = Sheet.Tone.DANGER) {
+                                        changePlaylist { library.deletePlaylist(playlist.id) }
+                                    }.show()
+                            }.show()
+                    }
+                }
+            }.show()
+        }
+    }
+
+    private fun editPlaylistName(playlist: GameLibraryStore.Playlist?, value: String = playlist?.name.orEmpty()) {
+        val input = EditText(this).apply {
+            setSingleLine()
+            setText(value)
+            hint = getString(R.string.playlist_name)
+        }
+        Sheet(this).title(if (playlist == null) R.string.playlist_create else R.string.playlist_rename)
+            .content(input)
+            .choice(android.R.string.ok) {
+                val name = input.text.toString().trim()
+                if (name.isBlank()) {
+                    Toast.makeText(this, R.string.playlist_name_required, Toast.LENGTH_SHORT).show()
+                    editPlaylistName(playlist, name)
+                } else {
+                    changePlaylist {
+                        if (playlist == null) library.createPlaylist(name) else library.renamePlaylist(playlist.id, name)
+                    }
+                }
+            }.show()
+    }
+
+    private fun changePlaylist(work: () -> Unit) {
+        Async.load(this, work = work, failed = { playlistError() }) { showPlaylists() }
+    }
+
+    private fun playlistError() {
+        Toast.makeText(this, R.string.playlist_operation_failed, Toast.LENGTH_SHORT).show()
     }
 
     private fun openGamePickerWhenAllowed() {
