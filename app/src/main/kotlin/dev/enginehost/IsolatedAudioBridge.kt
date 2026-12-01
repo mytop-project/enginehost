@@ -147,8 +147,15 @@ internal class IsolatedAudioBridge private constructor(
                     preadFully(HEADER_SIZE + start, chunk, 0, first)
                     preadFully(HEADER_SIZE, chunk, first, toRead - first)
                 }
-                track.write(chunk, 0, toRead)
-                writeHeaderInt(OFFSET_READ_POS, readPos + toRead)
+                val written = track.write(chunk, 0, toRead)
+                when {
+                    written > 0 -> writeHeaderInt(OFFSET_READ_POS, readPos + written)
+                    written == 0 -> Thread.sleep(IDLE_MAX_MS)
+                    else -> {
+                        Log.w(TAG, "Isolated audio output stopped with AudioTrack error $written")
+                        break
+                    }
+                }
             }
         }, "enginehost-isolated-audio")
         playbackThread = thread
