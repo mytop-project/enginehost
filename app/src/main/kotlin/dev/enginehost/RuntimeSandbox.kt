@@ -8,6 +8,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
+import android.os.DeadObjectException
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -89,7 +90,7 @@ object RuntimeSandbox {
     // Held for the life of the process: a stable provider reference keeps
     // the broker's process alive with this one, and takes this one down if
     // the broker's dies, so a locked-down process is never left brokerless.
-    @Volatile private var broker: ContentProviderClient? = null
+    private var broker: ContentProviderClient? = null
 
     /**
      * Confines this process (the sandbox library, vendor/sandbox, sbx.h): from here on
@@ -145,6 +146,7 @@ object RuntimeSandbox {
     }
 
     /** Has the broker serve one launch's rules; answers the confined side's end of the socket, or null. */
+    @Synchronized
     private fun serveBroker(
         context: Context,
         game: File,
@@ -185,6 +187,12 @@ object RuntimeSandbox {
                     }
                 },
             )?.getBoolean(SandboxBrokerProvider.SERVED) == true
+        } catch (e: DeadObjectException) {
+            val deadClient = broker
+            broker = null
+            runCatching { deadClient?.close() }
+            Log.w(TAG, "The sandbox broker disconnected during launch setup", e)
+            false
         } catch (e: Exception) {
             Log.w(TAG, "The sandbox broker did not answer", e)
             false
