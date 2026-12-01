@@ -199,7 +199,11 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                         val framePfd = frameFile?.let {
                             runCatching { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE) }.getOrNull()
                         }
-                        framePfd?.let { runCatching { svc.setFrameBuffer(it) } }
+                        val frameBufferAttached = framePfd?.let {
+                            runCatching { svc.setFrameBuffer(it) }
+                                .onFailure { error -> Log.w(TAG, "Isolated frame buffer handoff failed", error) }
+                                .isSuccess
+                        } == true
                         fun discardStartupBuffers() {
                             bridge?.close()
                             framePfd?.let { runCatching { it.close() } }
@@ -214,7 +218,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                     }
                                     return@post
                                 }
-                                if (width <= 0 || height <= 0 || framePfd == null) {
+                                if (width <= 0 || height <= 0 || !frameBufferAttached) {
                                     discardStartupBuffers()
                                     onFailure(
                                         if (width <= 0 || height <= 0) "The isolated runtime reported no picture size"
