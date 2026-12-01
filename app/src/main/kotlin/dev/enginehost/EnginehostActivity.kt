@@ -62,7 +62,9 @@ abstract class EnginehostActivity : AppCompatActivity() {
      * printed at the two ends of the tab bar ([DestinationBar]), so the row does not name them again.
      */
     protected open fun hints(): List<Hint> = listOf(
-        Hint("A", R.string.hint_select) { selection()?.let(::press) },
+        Hint("A", R.string.hint_select) {
+            selection()?.let { target -> press(target, (target as? AdapterView<*>)?.let(::selectedItemKey)) }
+        },
         Hint("B", R.string.back) { onBackPressedDispatcher.onBackPressed() },
     )
 

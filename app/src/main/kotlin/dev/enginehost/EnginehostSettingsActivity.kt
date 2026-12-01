@@ -85,7 +85,7 @@ class EnginehostSettingsActivity : EnginehostActivity() {
                 listOf(
                     getString(R.string.choose_folder) to { startActivityForResult(StorageFolder.pickerIntent(), REQUEST_FOLDER) },
                     getString(R.string.use_default_internal) to { changeRoot(store.defaultRoot()) },
-                    getString(R.string.migrate_saves) to { migrate(store.legacyRoot()) },
+                    getString(R.string.migrate_saves) to { migrateLegacySaves() },
                 ),
             )
         }
@@ -482,6 +482,18 @@ class EnginehostSettingsActivity : EnginehostActivity() {
     private data class SaveMove(val source: File, val destination: File, val folderName: String)
 
     private fun saveTrees(root: File) = listOf(File(root, "saves"), SaveLocationStore.syncedRootIn(root))
+
+    private fun migrateLegacySaves() {
+        if (saveMoveInProgress()) return
+        runCatching {
+            val source = store.legacyRoot().canonicalFile
+            SaveMove(source, store.saveRoot().canonicalFile, "saves")
+        }.onSuccess { move ->
+            migrate(move.source, listOf(move))
+        }.onFailure { error ->
+            Toast.makeText(this, ErrorText.of(this, error, R.string.folder_unusable_choice), Toast.LENGTH_LONG).show()
+        }
+    }
 
     /**
      * Moves the confirmed save folders to the new root on a worker: it copies
