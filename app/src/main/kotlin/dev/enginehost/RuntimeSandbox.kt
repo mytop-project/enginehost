@@ -204,12 +204,16 @@ object RuntimeSandbox {
         val probe = DebugProperty.get("npeprobe") == "1"
         if (probe) probeNullCheck("before the lockdown")
         val result = lockdown0(broker.detachFd(), OWN_OPENS, learn, audit)
-        if (result == 0) Log.i(TAG, "Process locked down: files only through the broker, no sockets, no exec")
-        else Log.w(TAG, "Process NOT locked down: errno ${-result}")
-        if (probe) probeNullCheck("after the lockdown")
+        if (result == 0) {
+            if (learn) Log.w(TAG, "Sandbox learning mode active. Policy refusals are recorded without enforcement.")
+            else Log.i(TAG, "Sandbox policy enforced. See EnginehostSandbox for applied guarantees.")
+            if (probe) probeNullCheck("after the lockdown")
+            return true
+        }
+        Log.w(TAG, "Sandbox installation or negotiation failed: errno ${-result}")
         // EDEADLK: a thread has SIGSYS blocked and would kill the process on its first trapped call.
         if (result == -EDEADLK) Log.w(TAG, "Threads with SIGSYS blocked: ${sigsysBlockedThreads().joinToString()}")
-        return result == 0
+        return false
     }
 
     /**
