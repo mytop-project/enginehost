@@ -108,19 +108,22 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 Log.e(TAG, "isolated runtime did not start or show a picture in time; giving up on it")
                 connection?.let { runCatching { activity.unbindService(it) } }
                 connection = null
-                onFailure("The isolated runtime did not start in time")
+                if (Async.alive(activity)) onFailure("The isolated runtime did not start in time")
             }
         }
         watchdogHandler.postDelayed(watchdog, INIT_TIMEOUT_MS)
-        fun settle(block: () -> Unit) {
+        fun settle(block: () -> Unit): Boolean {
             if (settled.compareAndSet(false, true)) {
                 watchdogHandler.removeCallbacks(watchdog)
                 block()
-            } // else: the watchdog already ended this launch; nothing further to do with a late result.
+                return true
+            }
+            return false
         }
 
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                if (connection !== this || settled.get()) return
                 val svc = IEngineRuntimeService.Stub.asInterface(binder)
                 service = svc
                 val initRunnable = Runnable {
@@ -190,17 +193,27 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                             runCatching { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE) }.getOrNull()
                         }
                         framePfd?.let { runCatching { svc.setFrameBuffer(it) } }
-                        settle {
-                            Async.onMain(activity) {
+                        fun discardStartupBuffers() {
+                            bridge?.close()
+                            framePfd?.let { runCatching { it.close() } }
+                            frameFile?.let { runCatching { it.delete() } }
+                        }
+                        val accepted = settle {
+                            watchdogHandler.post {
+                                if (!Async.alive(activity) || service !== svc) {
+                                    discardStartupBuffers()
+                                    if (Async.alive(activity) && connection != null) {
+                                        onFailure("The isolated runtime disconnected during startup")
+                                    }
+                                    return@post
+                                }
                                 if (width <= 0 || height <= 0 || framePfd == null) {
-                                    bridge?.close()
-                                    framePfd?.let { runCatching { it.close() } }
-                                    frameFile?.let { runCatching { it.delete() } }
+                                    discardStartupBuffers()
                                     onFailure(
                                         if (width <= 0 || height <= 0) "The isolated runtime reported no picture size"
                                         else "Could not set up the isolated runtime's frame buffer",
                                     )
-                                    return@onMain
+                                    return@post
                                 }
                                 audioBridge = bridge
                                 bridge?.startPlayback()
@@ -218,6 +231,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                 beginLoop()
                             }
                         }
+                        if (!accepted) discardStartupBuffers()
                     } catch (e: Throwable) {
                         Log.e(TAG, "isolated runtime init failed", e)
                         settle { Async.onMain(activity) { onFailure(e.message ?: e.javaClass.simpleName) } }
@@ -227,7 +241,16 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
             }
 
             override fun onServiceDisconnected(name: ComponentName) {
+                if (connection !== this) return
                 service = null
+                settle { onFailure("The isolated runtime disconnected during startup") }
+            }
+
+            override fun onBindingDied(name: ComponentName) = onServiceDisconnected(name)
+
+            override fun onNullBinding(name: ComponentName) {
+                if (connection !== this) return
+                settle { onFailure("The isolated runtime could not accept the connection") }
             }
         }
         connection = conn
