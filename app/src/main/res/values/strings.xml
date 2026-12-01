@@ -238,7 +238,7 @@
     <string name="plugin_installed_loading">Loading installed plugins…</string>
     <string name="plugin_updates_load_retry">Try again</string>
     <string name="plugin_remove_failed">Couldn\'t remove this plugin build.</string>
-    <string name="plugin_replacement_cleanup_failed">The replacement was installed, but the old plugin build could not be removed.</string>
+    <string name="plugin_replacement_cleanup_failed">Enginehost installed the replacement. It couldn\'t remove the old plugin build.</string>
     <plurals name="updates_succeeded">
         <item quantity="one">Updated %d plugin.</item>
         <item quantity="other">Updated %d plugins.</item>
@@ -630,7 +630,7 @@
         <item quantity="one">%1$d save file is at the new location.</item>
         <item quantity="other">%1$d save files are at the new location.</item>
     </plurals>
-    <string name="migration_remaining">Check the original folder for items that could not be moved:\n%1$s</string>
+    <string name="migration_remaining">Enginehost couldn\'t move these items. Check the original folder.\n%1$s</string>
     <plurals name="migration_progress">
         <item quantity="one">%1$d file checked. The move continues if you close this window.</item>
         <item quantity="other">%1$d files checked. The move continues if you close this window.</item>
