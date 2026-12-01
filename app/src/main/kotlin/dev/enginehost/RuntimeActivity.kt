@@ -110,7 +110,7 @@ class RuntimeActivity : FragmentActivity() {
                         plugin = resolved.plugin,
                     )
                 ) {
-                    return failAndFinish(STARTUP_FAILED + "couldn't set up the sandbox")
+                    return failAndFinish(RuntimeSandbox.STARTUP_ERROR)
                 }
             }
             val instance = loadPlugin(resolved.plugin)
@@ -198,7 +198,7 @@ class RuntimeActivity : FragmentActivity() {
         val sandboxLearn = RuntimeSandbox.learning(resolved.plugin)
         val sandboxBroker = if (RuntimeSandbox.locksDown(resolved.plugin)) {
             RuntimeSandbox.brokerForIsolated(this, resolved.plugin, engineFolder, saveFolder)
-                ?: return failAndFinish(STARTUP_FAILED + "couldn't set up the sandbox")
+                ?: return failAndFinish(RuntimeSandbox.STARTUP_ERROR)
         } else {
             null
         }

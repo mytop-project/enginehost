@@ -49,6 +49,7 @@ import java.io.File
  */
 object RuntimeSandbox {
     private const val TAG = "EnginehostSandbox"
+    internal const val STARTUP_ERROR = "Enginehost couldn't start the required sandbox, so the game wasn't started."
 
     /** Once per process; the filter cannot be removed, and a second copy would add nothing. */
     fun apply() {
