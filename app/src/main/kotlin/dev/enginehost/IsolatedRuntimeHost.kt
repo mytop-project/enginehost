@@ -57,6 +57,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     private var frameBufferFile: File? = null
     private var frameBytes: ByteArray = ByteArray(0)
     @Volatile private var stepping = false
+    private var activityResumed = false
 
     /** A frame has reached the screen: an engine's [EngineHost.fail] from here on is the game stopping, not a failed start. */
     @Volatile private var showedGame = false
@@ -323,6 +324,8 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     }
 
     fun pause() {
+        activityResumed = false
+        if (loopHandler == null) return
         onLoop {
             stepping = false
             loopHandler?.removeCallbacks(frameStep)
@@ -331,7 +334,8 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     }
 
     fun resume() {
-        if (runtimeFailureReported) return
+        activityResumed = true
+        if (runtimeFailureReported || loopHandler == null) return
         onLoop {
             runCatching { service?.resumeRuntime() }
             val handler = loopHandler
@@ -367,8 +371,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
         val thread = HandlerThread("enginehost-isolated-frame").apply { start() }
         loopThread = thread
         loopHandler = Handler(thread.looper)
-        stepping = true
-        loopHandler?.post(frameStep)
+        if (activityResumed) resume() else pause()
     }
 
     private val frameStep = object : Runnable {
