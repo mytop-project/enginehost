@@ -68,7 +68,7 @@ internal class IsolatedAudioBridge private constructor(
         var done = 0
         while (done < length) {
             val n = Os.pread(ownedFd, dst, dstOff + done, length - done, (offset + done).toLong())
-            if (n <= 0) break
+            check(n > 0) { "Incomplete audio ring read" }
             done += n
         }
     }
@@ -77,7 +77,7 @@ internal class IsolatedAudioBridge private constructor(
         var done = 0
         while (done < length) {
             val n = Os.pwrite(ownedFd, src, srcOff + done, length - done, (offset + done).toLong())
-            if (n <= 0) break
+            check(n > 0) { "Incomplete audio ring write" }
             done += n
         }
     }
@@ -128,34 +128,39 @@ internal class IsolatedAudioBridge private constructor(
             // starts it over. A fixed 5 ms sleep spun the reader 200 times a second through every
             // silence, a whole menu's worth (mytop-project/tracker#768).
             var idleMs = 1L
-            while (playing) {
-                val writePos = readHeaderInt(OFFSET_WRITE_POS)
-                val readPos = readHeaderInt(OFFSET_READ_POS)
-                val available = writePos - readPos
-                if (available <= 0) {
-                    Thread.sleep(idleMs)
-                    idleMs = minOf(idleMs * 2, IDLE_MAX_MS)
-                    continue
-                }
-                idleMs = 1L
-                val toRead = minOf(available, chunk.size)
-                val start = readPos.toRingOffset()
-                if (start + toRead <= RING_CAPACITY) {
-                    preadFully(HEADER_SIZE + start, chunk, 0, toRead)
-                } else {
-                    val first = RING_CAPACITY - start
-                    preadFully(HEADER_SIZE + start, chunk, 0, first)
-                    preadFully(HEADER_SIZE, chunk, first, toRead - first)
-                }
-                val written = track.write(chunk, 0, toRead)
-                when {
-                    written > 0 -> writeHeaderInt(OFFSET_READ_POS, readPos + written)
-                    written == 0 -> Thread.sleep(IDLE_MAX_MS)
-                    else -> {
-                        Log.w(TAG, "Isolated audio output stopped with AudioTrack error $written")
-                        break
+            try {
+                while (playing) {
+                    val writePos = readHeaderInt(OFFSET_WRITE_POS)
+                    val readPos = readHeaderInt(OFFSET_READ_POS)
+                    val available = writePos - readPos
+                    check(available in 0..RING_CAPACITY) { "Invalid audio ring positions" }
+                    if (available == 0) {
+                        Thread.sleep(idleMs)
+                        idleMs = minOf(idleMs * 2, IDLE_MAX_MS)
+                        continue
+                    }
+                    idleMs = 1L
+                    val toRead = minOf(available, chunk.size)
+                    val start = readPos.toRingOffset()
+                    if (start + toRead <= RING_CAPACITY) {
+                        preadFully(HEADER_SIZE + start, chunk, 0, toRead)
+                    } else {
+                        val first = RING_CAPACITY - start
+                        preadFully(HEADER_SIZE + start, chunk, 0, first)
+                        preadFully(HEADER_SIZE, chunk, first, toRead - first)
+                    }
+                    val written = track.write(chunk, 0, toRead)
+                    when {
+                        written > 0 -> writeHeaderInt(OFFSET_READ_POS, readPos + written)
+                        written == 0 -> Thread.sleep(IDLE_MAX_MS)
+                        else -> {
+                            Log.w(TAG, "Isolated audio output stopped with AudioTrack error $written")
+                            break
+                        }
                     }
                 }
+            } catch (error: Exception) {
+                if (playing) Log.w(TAG, "Could not transfer isolated game audio", error)
             }
         }, "enginehost-isolated-audio")
         playbackThread = thread
