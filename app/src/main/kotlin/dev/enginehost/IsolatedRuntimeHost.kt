@@ -76,6 +76,12 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     private var onLaunchFailure: ((String) -> Unit)? = null
     private var runtimeFailureReported = false
 
+    private fun finishRuntime() {
+        stepping = false
+        audioBridge?.pausePlayback()
+        activity.finish()
+    }
+
     private fun reportRuntimeStopped(message: String) {
         if (runtimeFailureReported || !Async.alive(activity)) return
         runtimeFailureReported = true
@@ -164,7 +170,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                 gameFolder.absolutePath, installed.writesGameFolder, saveFolder.absolutePath,
                                 bridge?.pluginSideBuffer(), bridge?.sampleRate ?: 0,
                                 sandboxBroker, sandboxLearn,
-                                HostRuntimeCallback(activity, ::reportRuntimeStopped),
+                                HostRuntimeCallback(activity, ::reportRuntimeStopped, ::finishRuntime),
                             )
                         } finally {
                             // AIDL duplicates each descriptor across the binder call; this
@@ -420,7 +426,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 // same way); the launch screen beneath this one is what the
                 // person sees next.
                 stepping = false
-                Async.onMain(activity) { activity.finish() }
+                Async.onMain(activity, ::finishRuntime)
                 return
             }
             if (band > 0) {
@@ -533,6 +539,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
 private class HostRuntimeCallback(
     private val activity: RuntimeActivity,
     private val onRuntimeFailure: (String) -> Unit,
+    private val onRuntimeFinished: () -> Unit,
 ) : IEngineRuntimeCallback.Stub() {
     override fun log(priority: Int, tag: String, message: String) {
         Log.println(priority, "enginehost/$tag", message)
@@ -547,7 +554,7 @@ private class HostRuntimeCallback(
     }
 
     override fun finish() {
-        Async.onMain(activity) { activity.finish() }
+        Async.onMain(activity, onRuntimeFinished)
     }
 
     override fun restart(arguments: Array<String>) {
