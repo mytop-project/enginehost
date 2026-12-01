@@ -294,8 +294,12 @@ class ControllerProfileActivity : EnginehostActivity(), InputManager.InputDevice
         val control = step?.let { wizard.getOrNull(it) }
         if (control?.axis != null && event.isControllerInput()) {
             val range = InputDevice.getDevice(event.deviceId)?.motionRanges.orEmpty()
-                .filter { (it.source and InputDevice.SOURCE_CLASS_JOYSTICK) == InputDevice.SOURCE_CLASS_JOYSTICK }
-                .maxByOrNull { abs(event.getAxisValue(it.axis)) }
+                .filter {
+                    (it.source and InputDevice.SOURCE_CLASS_JOYSTICK) == InputDevice.SOURCE_CLASS_JOYSTICK &&
+                        it.axis != MotionEvent.AXIS_HAT_X && it.axis != MotionEvent.AXIS_HAT_Y &&
+                        event.canReadControllerAxis(it.axis)
+                }
+                .maxByOrNull { abs(event.getAxisValue(it.axis)).takeIf { value -> value.isFinite() } ?: 0f }
             if (range != null && abs(event.getAxisValue(range.axis)) >= CAPTURE_THRESHOLD) {
                 record(range.axis)
                 return true
