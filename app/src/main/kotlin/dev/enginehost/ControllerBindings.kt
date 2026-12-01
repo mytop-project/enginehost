@@ -268,20 +268,21 @@ class RuntimeControllerRouter(
 
     private fun dispatch(
         action: ControllerAction, binding: ControllerBinding, value: Float, deviceId: Int, time: Long,
-        descriptor: String = InputDevice.getDevice(deviceId)?.descriptor.orEmpty(),
     ): Boolean {
+        val key = action to deviceId
+        val descriptor = held[key]?.descriptor ?: InputDevice.getDevice(deviceId)?.descriptor.orEmpty()
         val consumed = runCatching {
             plugin()?.onControllerEvent(EngineControllerEvent(action.id, value, deviceId, descriptor, time)) == true
         }.getOrDefault(false)
-        if (value == 0f) held.remove(action to deviceId)
-        else if (consumed) held[action to deviceId] = HeldInput(binding, descriptor)
+        if (value == 0f) held.remove(key)
+        else if (consumed) held[key] = HeldInput(binding, descriptor)
         return consumed
     }
 
     private fun releaseChangedBindings(time: Long) {
         held.toList().forEach { (key, input) ->
             val (action, deviceId) = key
-            if (bindings.get(action) != input.binding) dispatch(action, input.binding, 0f, deviceId, time, input.descriptor)
+            if (bindings.get(action) != input.binding) dispatch(action, input.binding, 0f, deviceId, time)
         }
     }
 
@@ -290,7 +291,7 @@ class RuntimeControllerRouter(
         val time = android.os.SystemClock.uptimeMillis()
         held.toList().forEach { (key, input) ->
             val (action, heldDevice) = key
-            if (deviceId == null || deviceId == heldDevice) dispatch(action, input.binding, 0f, heldDevice, time, input.descriptor)
+            if (deviceId == null || deviceId == heldDevice) dispatch(action, input.binding, 0f, heldDevice, time)
         }
     }
 
