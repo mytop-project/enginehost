@@ -24,6 +24,7 @@
  * dies.
  */
 #include <errno.h>
+#include <inttypes.h>
 #include <stddef.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -188,6 +189,10 @@ Java_dev_enginehost_RuntimeSandbox_lockdown0(JNIEnv *env, jclass clazz, jint fd,
         __android_log_print(ANDROID_LOG_ERROR, "EnginehostSandbox", "Confinement %s failed (%d): %s",
             stage, result, confinement.reason[0] ? confinement.reason : "no additional details");
         close(fd);
+    } else if (confinement.stage == SBX_REPORT_APPLIED) {
+        __android_log_print(ANDROID_LOG_DEBUG, "EnginehostSandbox",
+            "Confinement applied (%s): guarantees=0x%" PRIx64 ", residual=0x%" PRIx64,
+            confinement.backend, confinement.effective, confinement.residual);
     }
     return result;
 }
