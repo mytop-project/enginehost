@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
+import android.os.DeadObjectException
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -387,7 +388,8 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 // onLaunchFailure instead, the same on-screen failure path
                 // a launch-time error already uses.
                 stepping = false
-                logIsolatedDeath(error)
+                if (error is DeadObjectException) logIsolatedDeath(error)
+                else Log.e(TAG, "Isolated runtime step failed", error)
                 Async.onMain(activity) {
                     reportRuntimeStopped("The isolated runtime stopped: " + (error.message ?: error.javaClass.simpleName))
                 }
@@ -404,7 +406,14 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 return
             }
             if (band > 0) {
-                readChangedRows(band)
+                try {
+                    readChangedRows(band)
+                } catch (error: Exception) {
+                    stepping = false
+                    Log.e(TAG, "Could not read isolated frame rows", error)
+                    Async.onMain(activity) { reportRuntimeStopped("Could not read the isolated game's picture") }
+                    return
+                }
                 showedGame = true
                 val snapshot = pixels.copyOf()
                 Async.onMain(activity) { view?.applyFrame(snapshot, band) }
@@ -420,18 +429,18 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
      * frame, matching the row-diff [band] already encodes.
      */
     private fun readChangedRows(band: Int) {
-        val fd = frameBufferPfd ?: return
+        val fd = checkNotNull(frameBufferPfd)
         val width = frameWidth
-        if (width <= 0) return
         val top = band ushr 16
         val rows = band and 0xffff
+        check(width > 0 && rows > 0 && top + rows <= pixels.size / width) { "Invalid changed frame rows" }
         val byteLength = rows * width * 4
         if (frameBytes.size < byteLength) frameBytes = ByteArray(byteLength)
         val byteOffset = top.toLong() * width * 4
         var done = 0
         while (done < byteLength) {
             val n = Os.pread(fd.fileDescriptor, frameBytes, done, byteLength - done, byteOffset + done)
-            if (n <= 0) break
+            check(n > 0) { "Incomplete frame buffer read" }
             done += n
         }
         ByteBuffer.wrap(frameBytes, 0, byteLength).order(ByteOrder.nativeOrder())
