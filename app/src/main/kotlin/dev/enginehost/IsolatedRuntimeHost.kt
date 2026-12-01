@@ -323,15 +323,22 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     }
 
     fun pause() {
-        stepping = false
-        onLoop { runCatching { service?.pauseRuntime() } }
+        onLoop {
+            stepping = false
+            loopHandler?.removeCallbacks(frameStep)
+            runCatching { service?.pauseRuntime() }
+        }
     }
 
     fun resume() {
-        onLoop { runCatching { service?.resumeRuntime() } }
-        if (loopThread != null && !stepping) {
-            stepping = true
-            loopHandler?.post(frameStep)
+        if (runtimeFailureReported) return
+        onLoop {
+            runCatching { service?.resumeRuntime() }
+            val handler = loopHandler
+            if (handler != null && service != null && !stepping) {
+                stepping = true
+                handler.post(frameStep)
+            }
         }
     }
 
