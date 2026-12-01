@@ -39,6 +39,7 @@ class MainActivity : EnginehostActivity() {
     private var emptyStateGeneration = 0
     private val favouriteWrites = mutableSetOf<String>()
     private var shortShelfKey: String? = null
+    private var shelfRenderVersion = 0L
     private var observingDroidtopLibrary = false
     private val droidtopLibraryChanged: () -> Unit = {
         Async.onMain(this) {
@@ -334,6 +335,7 @@ class MainActivity : EnginehostActivity() {
     }
 
     private fun drawShelves(loaded: LibraryBrowser.Shelves?) {
+        val rendered = ++shelfRenderVersion
         val scroll = findViewById<View>(R.id.shelfScroll)
         val container = findViewById<LinearLayout>(R.id.shelves)
         val focused = currentFocus
@@ -368,8 +370,12 @@ class MainActivity : EnginehostActivity() {
                             shelves.forEach { shelf ->
                                 choice(shelf.title, current = shelf.key == key) {
                                     shortShelfKey = shelf.key
-                                    drawShelves(loaded)
-                                    container.getChildAt(0)?.requestFocus()
+                                    if (rendered == shelfRenderVersion) {
+                                        drawShelves(loaded)
+                                        container.getChildAt(0)?.requestFocus()
+                                    } else {
+                                        showShelves()
+                                    }
                                 }
                             }
                         }.show()
