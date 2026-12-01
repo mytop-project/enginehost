@@ -215,19 +215,20 @@ class GameLibraryStore(context: Context) : ScanStore {
     }
 
     fun playlistShelves(limit: Int): List<Pair<Playlist, List<GameRow>>> {
-        val gamesByPlaylist = mutableMapOf<Long, MutableList<GameRow>>()
-        helper.readableDatabase.rawQuery(
-            "SELECT $COLUMNS, playlist_id FROM playlist_games JOIN games USING (path) " +
-                "WHERE added = 1 ORDER BY playlist_id, path",
-            null,
-        ).use { cursor ->
-            val playlistColumn = cursor.getColumnIndexOrThrow("playlist_id")
-            while (cursor.moveToNext()) {
-                val games = gamesByPlaylist.getOrPut(cursor.getLong(playlistColumn)) { mutableListOf() }
-                if (games.size < limit) games += row(cursor)
+        if (limit <= 0) return emptyList()
+        val db = helper.readableDatabase
+        return playlists().mapNotNull { playlist ->
+            val games = db.rawQuery(
+                "SELECT $COLUMNS FROM playlist_games JOIN games USING (path) " +
+                    "WHERE playlist_id = ? AND added = 1 ORDER BY path LIMIT ?",
+                arrayOf(playlist.id.toString(), limit.toString()),
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add(row(cursor))
+                }
             }
+            if (games.isEmpty()) null else playlist to games
         }
-        return playlists().mapNotNull { playlist -> gamesByPlaylist[playlist.id]?.let { playlist to it } }
     }
 
     // ---- Home's library ---------------------------------------------------------
