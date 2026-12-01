@@ -289,6 +289,25 @@ class GameLibraryStore(context: Context) : ScanStore {
         return result
     }
 
+    /** Groups Home games by the same engine line shown on their cards. */
+    fun engineLineShelves(limit: Int): Map<String, List<GameRow>> {
+        val shelves = sortedMapOf<String, MutableList<GameRow>>()
+        helper.readableDatabase.rawQuery(
+            "SELECT $COLUMNS FROM games WHERE added = 1 AND engine IS NOT NULL " +
+                "ORDER BY name_key ASC, path ASC",
+            null,
+        ).use { cursor ->
+            val engineColumn = cursor.getColumnIndexOrThrow("engine")
+            val contextColumn = cursor.getColumnIndexOrThrow("engine_context")
+            while (cursor.moveToNext()) {
+                val line = EngineNames.line(cursor.getString(engineColumn), cursor.getString(contextColumn))
+                val games = shelves.getOrPut(line) { mutableListOf() }
+                if (games.size < limit) games += row(cursor)
+            }
+        }
+        return shelves
+    }
+
     /** How many games the scope holds, before any filter. */
     fun count(scope: LibraryScope, root: String?): Int {
         val sql = LibraryQuery.build(LibraryFilter(scope = scope, root = root))

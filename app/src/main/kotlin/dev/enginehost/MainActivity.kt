@@ -237,7 +237,7 @@ class MainActivity : EnginehostActivity() {
                         )
                     }
                 }
-                if (findViewById<LinearLayout>(R.id.shelves).visibility != View.VISIBLE) grid.nextFocusUpId = upFromList()
+                if (findViewById<View>(R.id.shelfScroll).visibility != View.VISIBLE) grid.nextFocusUpId = upFromList()
                 // The first pad stop when it appears on a Home the pad has not moved on yet (#620 E2).
                 val notice = firstNotice()
                 if (!wasShowing && notice != null && !padMoved) findViewById<View>(notice).requestFocus()
@@ -266,10 +266,10 @@ class MainActivity : EnginehostActivity() {
     private fun upFromList(): Int = firstNotice() ?: R.id.addGamesButton
 
     /** The game a shelf card stands for, held as the card's tag so Y can play it. */
-    private data class ShelfGame(val shelfTitle: Int, val path: String)
+    private data class ShelfGame(val shelfTitle: String, val path: String)
 
     /**
-     * Home's shelves (tracker#236): Continue playing, Favourites, and Recently added, above
+     * Home's shelves (tracker#236): Continue playing, Favourites, Recently added, and engine lines, above
      * the list while nothing narrows it. A window under 480dp tall (a handheld held sideways) has
      * room for one, so it shows the first that has games. The pad reaches a shelf by pressing up
      * from the list.
@@ -285,6 +285,7 @@ class MainActivity : EnginehostActivity() {
     }
 
     private fun drawShelves(loaded: LibraryBrowser.Shelves?) {
+        val scroll = findViewById<View>(R.id.shelfScroll)
         val container = findViewById<LinearLayout>(R.id.shelves)
         val previousCard = currentFocus?.tag as? ShelfGame
         container.removeAllViews()
@@ -292,10 +293,11 @@ class MainActivity : EnginehostActivity() {
         val short = resources.configuration.screenHeightDp < SizeClass.SHORT_HEIGHT_DP
         val shelves = if (loaded != null && browser.filter.unfiltered) {
             listOf(
-                R.string.shelf_continue to loaded.continuePlaying,
-                R.string.shelf_favourites to loaded.favourites,
-                R.string.sort_added to loaded.recentlyAdded,
+                getString(R.string.shelf_continue) to loaded.continuePlaying,
+                getString(R.string.shelf_favourites) to loaded.favourites,
+                getString(R.string.sort_added) to loaded.recentlyAdded,
             )
+                .plus(loaded.engineLines.toList())
                 .filter { it.second.isNotEmpty() }
                 .let { if (short) it.take(1) else it }
         } else {
@@ -304,7 +306,7 @@ class MainActivity : EnginehostActivity() {
         var matchingCard: View? = null
         shelves.forEach { (title, games) ->
             container.addView(
-                (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { setText(title) },
+                (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { text = title },
             )
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             games.forEach { game ->
@@ -321,13 +323,19 @@ class MainActivity : EnginehostActivity() {
             // Up from the list lands on the last shelf's first card.
             grid.nextFocusUpId = strip.getChildAt(0).id
         }
-        container.visibility = if (shelves.isEmpty()) View.GONE else View.VISIBLE
+        scroll.visibility = if (shelves.isEmpty()) View.GONE else View.VISIBLE
+        val shelfHeight = if (shelves.size > 2) {
+            (resources.configuration.screenHeightDp * resources.displayMetrics.density / 3).toInt()
+        } else ViewGroup.LayoutParams.WRAP_CONTENT
+        if (scroll.layoutParams.height != shelfHeight) {
+            scroll.layoutParams = scroll.layoutParams.apply { height = shelfHeight }
+        }
         if (previousCard != null && !container.isInTouchMode) {
             (matchingCard ?: primaryAction())?.requestFocus()
         }
     }
 
-    private fun shelfCard(game: GameRow, parent: ViewGroup, shelfTitle: Int): View {
+    private fun shelfCard(game: GameRow, parent: ViewGroup, shelfTitle: String): View {
         val card = layoutInflater.inflate(R.layout.item_shelf_card, parent, false)
         card.id = View.generateViewId()
         card.tag = ShelfGame(shelfTitle, game.path)

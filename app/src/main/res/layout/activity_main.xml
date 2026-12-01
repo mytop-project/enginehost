@@ -94,13 +94,19 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/eh_space_m" />
 
-        <!-- Continue playing and Favourites; filled by MainActivity while nothing narrows the list. -->
-        <LinearLayout
-            android:id="@+id/shelves"
+        <!-- Home shelves scroll independently so the game grid always has space. -->
+        <ScrollView
+            android:id="@+id/shelfScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone" />
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/shelves"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
 
         <FrameLayout
             android:layout_width="match_parent"
