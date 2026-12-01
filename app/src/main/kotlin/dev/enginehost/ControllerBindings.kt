@@ -228,7 +228,11 @@ class RuntimeControllerRouter(
 
     fun key(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
-        if (bindings.isBypassed() || !event.isControllerInput()) return false
+        if (!event.isControllerInput()) return false
+        if (bindings.isBypassed()) {
+            releaseHeld()
+            return false
+        }
         val value = if (event.action == KeyEvent.ACTION_UP) 0f else 1f
         return actions.asSequence()
             .filter { (bindings.get(it) as? ControllerBinding.Key)?.keyCode == event.keyCode }
@@ -237,7 +241,11 @@ class RuntimeControllerRouter(
     }
 
     fun motion(event: MotionEvent): Boolean {
-        if (bindings.isBypassed() || !event.isControllerInput()) return false
+        if (!event.isControllerInput()) return false
+        if (bindings.isBypassed()) {
+            releaseHeld()
+            return false
+        }
         return actions.asSequence().mapNotNull { action ->
             val binding = bindings.get(action) as? ControllerBinding.Axis ?: return@mapNotNull null
             if (!event.canReadControllerAxis(binding.axis)) return@mapNotNull null
@@ -265,6 +273,7 @@ class RuntimeControllerRouter(
     }
 
     internal fun releaseHeld(deviceId: Int? = null) {
+        if (held.isEmpty()) return
         val time = android.os.SystemClock.uptimeMillis()
         held.toList().forEach { (key, descriptor) ->
             val (action, heldDevice) = key
