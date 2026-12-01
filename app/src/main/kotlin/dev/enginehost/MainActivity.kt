@@ -38,6 +38,7 @@ class MainActivity : EnginehostActivity() {
     private lateinit var grid: GridView
     private var emptyStateGeneration = 0
     private val favouriteWrites = mutableSetOf<String>()
+    private var shortShelfKey: String? = null
     private var observingDroidtopLibrary = false
     private val droidtopLibraryChanged: () -> Unit = {
         Async.onMain(this) {
@@ -57,6 +58,7 @@ class MainActivity : EnginehostActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        shortShelfKey = savedInstanceState?.getString("home.shortShelf")
         setContentView(R.layout.activity_main)
         library = GameLibraryStore(this)
         grid = findViewById(R.id.gameGrid)
@@ -106,6 +108,7 @@ class MainActivity : EnginehostActivity() {
     /** Turning the device or resizing the window recreates Home; the search, filters, sort and place in the list stay. */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString("home.shortShelf", shortShelfKey)
         if (::browser.isInitialized) browser.saveState(outState)
         page?.game?.let { outState.putString(STATE_PANE_GAME, it.absolutePath) }
     }
@@ -317,7 +320,7 @@ class MainActivity : EnginehostActivity() {
     /**
      * Home's shelves (tracker#236): Continue playing, Favourites, Recently added, and engine lines, above
      * the list while nothing narrows it. A window under 480dp tall (a handheld held sideways) has
-     * room for one, so it shows the first that has games. The pad reaches a shelf by pressing up
+     * room for one, so the heading lets the user select which shelf to show. The pad reaches a shelf by pressing up
      * from the list.
      */
     private fun showShelves() {
@@ -346,21 +349,46 @@ class MainActivity : EnginehostActivity() {
                 .plus(loaded.playlists.map { (playlist, games) -> HomeShelf("playlist:${playlist.id}", playlist.name, games) })
                 .plus(loaded.engineLines.map { (engine, games) -> HomeShelf("engine:$engine", engine, games) })
                 .filter { it.games.isNotEmpty() }
-                .let { if (short) it.take(1) else it }
         } else {
             emptyList()
         }
         var matchingCard: View? = null
         var previousStrip: LinearLayout? = null
-        shelves.forEach { (key, title, games) ->
-            container.addView(
-                (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { text = title },
-            )
+        val visibleShelves = if (short) listOfNotNull(shelves.firstOrNull { it.key == shortShelfKey } ?: shelves.firstOrNull()) else shelves
+        visibleShelves.forEach { (key, title, games) ->
+            if (short && shelves.size > 1) {
+                container.addView(Button(this, null, 0, R.style.Widget_Enginehost_Button_Tonal).apply {
+                    id = View.generateViewId()
+                    text = getString(R.string.shelf_choose, title)
+                    setOnClickListener {
+                        Sheet(this@MainActivity).title(R.string.shelf_choose_title).apply {
+                            shelves.forEach { shelf ->
+                                choice(shelf.title, current = shelf.key == key) {
+                                    shortShelfKey = shelf.key
+                                    drawShelves(loaded)
+                                    container.getChildAt(0)?.requestFocus()
+                                }
+                            }
+                        }.show()
+                    }
+                })
+            } else {
+                container.addView(
+                    (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { text = title },
+                )
+            }
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             games.forEach { game ->
                 val card = shelfCard(game, strip, key)
                 if (previousCard?.shelfKey == key && previousCard?.game?.path == game.path) matchingCard = card
                 strip.addView(card)
+            }
+            if (short && shelves.size > 1) {
+                val picker = container.getChildAt(0)
+                picker.nextFocusDownId = strip.getChildAt(0).id
+                for (index in 0 until strip.childCount) {
+                    strip.getChildAt(index).nextFocusUpId = picker.id
+                }
             }
             previousStrip?.let { above ->
                 for (index in 0 until strip.childCount) {
@@ -385,8 +413,8 @@ class MainActivity : EnginehostActivity() {
                 strip.getChildAt(index).nextFocusDownId = grid.id
             }
         }
-        scroll.visibility = if (shelves.isEmpty()) View.GONE else View.VISIBLE
-        val shelfHeight = if (shelves.size > 2) {
+        scroll.visibility = if (visibleShelves.isEmpty()) View.GONE else View.VISIBLE
+        val shelfHeight = if (visibleShelves.size > 2) {
             (resources.configuration.screenHeightDp * resources.displayMetrics.density / 3).toInt()
         } else ViewGroup.LayoutParams.WRAP_CONTENT
         if (scroll.layoutParams.height != shelfHeight) {

@@ -26,6 +26,8 @@
     <string name="games_empty">No games yet. Add a folder with your games and Enginehost finds them for you.</string>
     <string name="shelf_continue">Continue playing</string>
     <string name="shelf_favourites">Favourites</string>
+    <string name="shelf_choose">Shelf: %1$s</string>
+    <string name="shelf_choose_title">Choose a shelf</string>
     <string name="playlists">Playlists</string>
     <string name="playlist_create">Create playlist</string>
     <string name="playlist_rename">Rename playlist</string>
