@@ -239,9 +239,10 @@ class RuntimeControllerRouter(
         return actions.asSequence()
             .mapNotNull { action ->
                 val binding = bindings.get(action) as? ControllerBinding.Key ?: return@mapNotNull null
+                if (binding.keyCode != event.keyCode) return@mapNotNull null
                 if (value == 0f && (action to event.deviceId) !in held) return@mapNotNull null
-                if (binding.keyCode == event.keyCode) dispatch(action, binding, value, event.deviceId, event.eventTime)
-                else null
+                // The native path never received the press for a held mapped action.
+                dispatch(action, binding, value, event.deviceId, event.eventTime) || value == 0f
             }
             .fold(false) { consumed, current -> consumed || current }
     }
