@@ -226,6 +226,7 @@ class RuntimeControllerRouter(
     private val actions = bindings.actions()
 
     fun key(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
         if (bindings.isBypassed() || !event.isControllerInput()) return false
         val value = if (event.action == KeyEvent.ACTION_UP) 0f else 1f
         return actions.asSequence()
@@ -235,6 +236,7 @@ class RuntimeControllerRouter(
     }
 
     fun motion(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) return false
         if (bindings.isBypassed() || !event.isControllerInput()) return false
         return actions.asSequence().mapNotNull { action ->
             val binding = bindings.get(action) as? ControllerBinding.Axis ?: return@mapNotNull null
