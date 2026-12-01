@@ -42,6 +42,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sbx.h"
+#include "sbx_contract.h"
 #endif
 
 #ifndef __NR_io_uring_setup
@@ -173,15 +174,26 @@ Java_dev_enginehost_RuntimeSandbox_lockdown0(JNIEnv *env, jclass clazz, jint fd,
     if (learn) options.flags |= SBX_LOCK_LEARN;
     /* debug.enginehost.audit: the kernel logs every trap (audit type 1326), the record of a trap no handler saw. */
     if (audit) options.flags |= SBX_LOCK_AUDIT;
+    struct sbx_requirements requirements = {
+        .size = sizeof(requirements),
+        .required = SBX_G_FS_MEDIATED | SBX_G_NET_NONE | SBX_G_EXEC_NONE | SBX_G_SIGNALS_SELF | SBX_G_NOT_LEARNING,
+    };
+    const struct sbx_requirements *required = learn ? NULL : &requirements;
+    struct sbx_report confinement = {.size = sizeof(confinement)};
     log_handlers_masking_sigsys();
-    int result = sbx_lockdown(fd, &options);
-    if (result == -EINVAL && audit) {
+    int result = sbx_lockdown_checked(fd, &options, required, &confinement);
+    if (result == -EINVAL && audit && confinement.stage == SBX_REPORT_INSTALL_FAILED) {
         /* Before Linux 4.14 there is no audit flag; a debug switch must not stop the game. */
         __android_log_print(ANDROID_LOG_WARN, "EnginehostSandbox", "This kernel cannot audit seccomp; locking down without it");
         options.flags &= ~SBX_LOCK_AUDIT;
-        result = sbx_lockdown(fd, &options);
+        result = sbx_lockdown_checked(fd, &options, required, &confinement);
     }
-    if (result != 0) close(fd);
+    if (result != 0) {
+        if (confinement.reason[0]) {
+            __android_log_print(ANDROID_LOG_ERROR, "EnginehostSandbox", "%s", confinement.reason);
+        }
+        close(fd);
+    }
     return result;
 }
 
