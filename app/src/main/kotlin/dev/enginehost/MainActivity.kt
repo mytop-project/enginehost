@@ -269,7 +269,7 @@ class MainActivity : EnginehostActivity() {
     private data class ShelfGame(val shelfTitle: Int, val path: String)
 
     /**
-     * Home's shelves (tracker#236): Continue playing, the games played last, and Favourites, above
+     * Home's shelves (tracker#236): Continue playing, Favourites, and Recently added, above
      * the list while nothing narrows it. A window under 480dp tall (a handheld held sideways) has
      * room for one, so it shows the first that has games. The pad reaches a shelf by pressing up
      * from the list.
@@ -291,7 +291,11 @@ class MainActivity : EnginehostActivity() {
         grid.nextFocusUpId = upFromList()
         val short = resources.configuration.screenHeightDp < SizeClass.SHORT_HEIGHT_DP
         val shelves = if (loaded != null && browser.filter.unfiltered) {
-            listOf(R.string.shelf_continue to loaded.continuePlaying, R.string.shelf_favourites to loaded.favourites)
+            listOf(
+                R.string.shelf_continue to loaded.continuePlaying,
+                R.string.shelf_favourites to loaded.favourites,
+                R.string.sort_added to loaded.recentlyAdded,
+            )
                 .filter { it.second.isNotEmpty() }
                 .let { if (short) it.take(1) else it }
         } else {
