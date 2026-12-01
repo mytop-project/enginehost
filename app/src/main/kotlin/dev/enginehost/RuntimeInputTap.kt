@@ -66,6 +66,7 @@ class RuntimeInputTap(private val activity: Activity) : InputManager.InputDevice
     private val combos = mutableMapOf<Int, HostMenuCombo>()
     private val profiles = ControllerProfileStore(activity)
     private val cache = mutableMapOf<Int, ControllerProfile>()
+    private val pressedProfiles = mutableMapOf<Pair<Int, Int>, ControllerProfile>()
 
     override fun onInputDeviceAdded(deviceId: Int) = forgetDevice(deviceId)
     override fun onInputDeviceRemoved(deviceId: Int) = forgetDevice(deviceId)
@@ -76,11 +77,13 @@ class RuntimeInputTap(private val activity: Activity) : InputManager.InputDevice
     private fun forgetDevice(deviceId: Int) {
         cache.remove(deviceId)
         combos.remove(deviceId)
+        pressedProfiles.keys.removeAll { (device, _) -> device == deviceId }
     }
 
     internal fun clearDevices() {
         cache.clear()
         combos.clear()
+        pressedProfiles.clear()
     }
 
     private val bindings = ControllerBindingStore(activity, HostMenu.scopeOf(activity), HostMenu.gameOf(activity))
@@ -124,8 +127,15 @@ class RuntimeInputTap(private val activity: Activity) : InputManager.InputDevice
             if (HostBack.opensMenu(event.keyCode, event.action, event.isCanceled)) HostMenu.show(activity)
             return null
         }
-        if (!event.isControllerInput()) return event
-        val padProfile = profile(event.deviceId)
+        val physicalKey = event.deviceId to event.keyCode
+        val pressedProfile = pressedProfiles[physicalKey]
+        if (pressedProfile == null && !event.isControllerInput()) return event
+        val padProfile = when {
+            event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 ->
+                profile(event.deviceId).also { pressedProfiles[physicalKey] = it }
+            event.action == KeyEvent.ACTION_UP -> pressedProfiles.remove(physicalKey) ?: profile(event.deviceId)
+            else -> pressedProfile ?: profile(event.deviceId)
+        }
         val corrected = padProfile.apply(event)
         // Setup records physical key codes. The built-in shortcut uses the normalized labels.
         val shortcutKey = if (customCombo == null) corrected.keyCode else event.keyCode
@@ -140,7 +150,8 @@ class RuntimeInputTap(private val activity: Activity) : InputManager.InputDevice
         return when (verdict) {
             is HostMenuCombo.Verdict.Open -> {
                 verdict.stuck.forEach { key ->
-                    val deliveredKey = if (customCombo == null) key else padProfile.keys[key] ?: key
+                    val heldProfile = pressedProfiles[event.deviceId to key] ?: padProfile
+                    val deliveredKey = if (customCombo == null) key else heldProfile.keys[key] ?: key
                     forward(release(corrected, deliveredKey))
                 }
                 HostMenu.show(activity)
