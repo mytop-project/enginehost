@@ -189,9 +189,10 @@ Java_dev_enginehost_RuntimeSandbox_lockdown0(JNIEnv *env, jclass clazz, jint fd,
         result = sbx_lockdown_checked(fd, &options, required, &confinement);
     }
     if (result != 0) {
-        if (confinement.reason[0]) {
-            __android_log_print(ANDROID_LOG_ERROR, "EnginehostSandbox", "%s", confinement.reason);
-        }
+        const char *stage = confinement.stage == SBX_REPORT_INSTALL_FAILED ? "installation"
+            : confinement.stage == SBX_REPORT_PLANNED ? "policy negotiation" : "report preparation";
+        __android_log_print(ANDROID_LOG_ERROR, "EnginehostSandbox", "Confinement %s failed (%d): %s",
+            stage, result, confinement.reason[0] ? confinement.reason : "no additional details");
         close(fd);
     }
     return result;
