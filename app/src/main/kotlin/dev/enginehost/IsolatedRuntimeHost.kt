@@ -175,6 +175,9 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                         }
                         val width = svc.pixelWidth()
                         val height = svc.pixelHeight()
+                        val pixelCount = width.toLong() * height
+                        val validFrameSize = width in 1..MAX_FRAME_EDGE && height in 1..MAX_FRAME_EDGE &&
+                            pixelCount <= MAX_FRAME_PIXELS
                         // dq-sandbox-05 (BlueStacks): step() used to carry the
                         // whole frame as an `out int[] pixels` Binder array --
                         // CatSystem2's default 1024x576 is ~2.25MB, sent 60
@@ -187,7 +190,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                         // doc comment), created only once width/height are
                         // known, exactly like the audio ring is sized only
                         // once a real sample rate is known.
-                        val frameFile = if (width > 0 && height > 0) {
+                        val frameFile = if (validFrameSize) {
                             runCatching {
                                 File.createTempFile("enginehost-frame", ".buf", activity.cacheDir).also {
                                     it.deleteOnExit()
@@ -218,10 +221,10 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                     }
                                     return@post
                                 }
-                                if (width <= 0 || height <= 0 || !frameBufferAttached) {
+                                if (!validFrameSize || !frameBufferAttached) {
                                     discardStartupBuffers()
                                     onFailure(
-                                        if (width <= 0 || height <= 0) "The isolated runtime reported no picture size"
+                                        if (!validFrameSize) "The isolated runtime reported an unsupported picture size"
                                         else "Could not set up the isolated runtime's frame buffer",
                                     )
                                     return@post
@@ -230,7 +233,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                 bridge?.startPlayback()
                                 frameBufferPfd = framePfd
                                 frameBufferFile = frameFile
-                                pixels = IntArray(width * height)
+                                pixels = IntArray(pixelCount.toInt())
                                 frameWidth = width
                                 val frameView = IsolatedFrameView(
                                     activity, width, height,
@@ -487,6 +490,8 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
         // isolated launch (dq-sandbox-03: AudioFlinger lookup spinning
         // forever) shows a failure instead of a permanent black screen.
         private const val INIT_TIMEOUT_MS = 15_000L
+        private const val MAX_FRAME_EDGE = 8192
+        private const val MAX_FRAME_PIXELS = 4096L * 2160
         private const val PICTURE_TIMEOUT_MS = 60_000L
     }
 }
