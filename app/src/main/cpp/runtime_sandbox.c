@@ -191,8 +191,10 @@ Java_dev_enginehost_RuntimeSandbox_lockdown0(JNIEnv *env, jclass clazz, jint fd,
         close(fd);
     } else if (confinement.stage == SBX_REPORT_APPLIED) {
         __android_log_print(ANDROID_LOG_DEBUG, "EnginehostSandbox",
-            "Confinement applied (%s): guarantees=0x%" PRIx64 ", residual=0x%" PRIx64,
-            confinement.backend, confinement.effective, confinement.residual);
+            "Confinement applied (%s): guarantees=0x%" PRIx64 ", residual=0x%" PRIx64
+            ", unavailable=0x%" PRIx64 ", blocked=0x%" PRIx64,
+            confinement.backend, confinement.effective, confinement.residual,
+            confinement.unavailable, confinement.blocking);
     }
     return result;
 }
