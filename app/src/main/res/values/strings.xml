@@ -47,6 +47,7 @@
     <string name="filter_favourites_only">Only favourites</string>
     <string name="action_add_favourite">Add to favourites</string>
     <string name="action_remove_favourite">Remove from favourites</string>
+    <string name="favourite_folder_missing">Enginehost could not find this game. Reconnect its drive and try again, or remove it from favourites.</string>
     <string name="favourite_write_failed">Couldn\'t change the favourite. Try again.</string>
     <string name="favourite_read_retry">Reload favourite status</string>
     <string name="game_details_failed">Couldn\'t read the game details.</string>

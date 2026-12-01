@@ -79,7 +79,7 @@ class MainActivity : EnginehostActivity() {
                 }
                 refreshHints()
             },
-            onOpen = { row -> openGame(File(row.path)) },
+            onOpen = { row -> withLibraryGame(row, ::openGame) },
         )
         savedInstanceState?.let { browser.restoreState(it) }
         if (resources.configuration.screenWidthDp >= SizeClass.EXPANDED_MIN_DP) setUpPane(savedInstanceState)
@@ -153,6 +153,30 @@ class MainActivity : EnginehostActivity() {
         if (page != null) showInPane(game, focus = true) else startActivity(GameActivity.intent(this, game))
     }
 
+    private fun withLibraryGame(row: GameRow, action: (File) -> Unit) {
+        val game = File(row.path)
+        if (!row.favourite) {
+            action(game)
+            return
+        }
+        Async.load(this, work = { if (row.kind == FindingKind.FOLDER) game.isDirectory else game.isFile },
+            failed = { Toast.makeText(this, R.string.game_folder_unavailable, Toast.LENGTH_SHORT).show() }) { available ->
+            if (available) {
+                action(game)
+            } else {
+                Sheet(this).title(row.name)
+                    .message(R.string.favourite_folder_missing)
+                    .choice(android.R.string.cancel) {}
+                    .choice(R.string.action_remove_favourite) {
+                        Async.load(this, work = { library.setFavourite(game, false) },
+                            failed = { Toast.makeText(this, R.string.favourite_write_failed, Toast.LENGTH_SHORT).show() }) {
+                            browser.reload()
+                        }
+                    }.show()
+            }
+        }
+    }
+
     override fun onDestroy() {
         if (::browser.isInitialized) browser.destroy()
         super.onDestroy()
@@ -164,11 +188,13 @@ class MainActivity : EnginehostActivity() {
         val hints = super.hints() + Hint("X", R.string.hint_filters) { browser.showFilters() } +
             Hint(START, R.string.add_games) { chooseHowToAdd() }
         // A game on a shelf takes Y as a library row does.
-        (currentFocus?.tag as? ShelfGame)?.let { shelf -> return hints + Hint("Y", R.string.hint_play) { launchGame(File(shelf.path)) } }
+        (currentFocus?.tag as? ShelfGame)?.let { shelf ->
+            return hints + Hint("Y", R.string.hint_play) { withLibraryGame(shelf.game, ::launchGame) }
+        }
         val focusedGame = browser.takeIf { currentFocus === grid }?.selectedRow()?.takeIf { it.kind == FindingKind.FOLDER }
             ?: return hints
         // A opens the game's own screen; Y skips it and plays.
-        return hints + Hint("Y", R.string.hint_play) { launchGame(File(focusedGame.path)) }
+        return hints + Hint("Y", R.string.hint_play) { withLibraryGame(focusedGame, ::launchGame) }
     }
 
     override fun onStart() {
@@ -267,7 +293,7 @@ class MainActivity : EnginehostActivity() {
     private fun upFromList(): Int = firstNotice() ?: R.id.addGamesButton
 
     /** The game a shelf card stands for, held as the card's tag so Y can play it. */
-    private data class ShelfGame(val shelfTitle: String, val path: String)
+    private data class ShelfGame(val shelfTitle: String, val game: GameRow)
 
     /**
      * Home's shelves (tracker#236): Continue playing, Favourites, Recently added, and engine lines, above
@@ -313,7 +339,7 @@ class MainActivity : EnginehostActivity() {
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             games.forEach { game ->
                 val card = shelfCard(game, strip, title)
-                if (card.tag == previousCard) matchingCard = card
+                if (previousCard?.shelfTitle == title && previousCard?.game?.path == game.path) matchingCard = card
                 strip.addView(card)
             }
             previousStrip?.let { above ->
@@ -354,7 +380,7 @@ class MainActivity : EnginehostActivity() {
     private fun shelfCard(game: GameRow, parent: ViewGroup, shelfTitle: String): View {
         val card = layoutInflater.inflate(R.layout.item_shelf_card, parent, false)
         card.id = View.generateViewId()
-        card.tag = ShelfGame(shelfTitle, game.path)
+        card.tag = ShelfGame(shelfTitle, game)
         card.contentDescription = getString(R.string.open_game_description, game.name)
         card.findViewById<TextView>(R.id.shelfTitle).text = game.name
         GameArt.bind(card.findViewById(R.id.shelfArt), game)
@@ -366,7 +392,7 @@ class MainActivity : EnginehostActivity() {
                 EngineHues.paintChip(this, engine)
             }
         }
-        card.setOnClickListener { openGame(File(game.path)) }
+        card.setOnClickListener { withLibraryGame(game, ::openGame) }
         return card
     }
 
