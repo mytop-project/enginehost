@@ -54,7 +54,8 @@ class LaunchActivity : EnginehostActivity() {
     private var restartPending = false
     /** Set once the runtime has covered this screen: the engine drew, and a later exit is the game ending or dying. */
     private var runtimeCovered = false
-    private var lastCrash: CrashWatch.Crash? = null
+    private data class CrashReportDetails(val reason: String, val trace: String)
+    private var lastCrash: CrashReportDetails? = null
 
     /** When the runtime in progress was started, for the game's play history; 0 when none is. */
     private var sessionStartedAt = 0L
@@ -136,6 +137,10 @@ class LaunchActivity : EnginehostActivity() {
                 putBoolean("retry", failed.retry)
                 putParcelable("fix", failed.fix)
                 putInt("fixLabel", failed.fixLabel)
+                lastCrash?.let { crash ->
+                    putString("crashReason", crash.reason)
+                    putString("crashTrace", crash.trace.take(MAX_SAVED_CRASH_TRACE))
+                }
             })
         }
     }
@@ -523,6 +528,9 @@ class LaunchActivity : EnginehostActivity() {
     @Suppress("DEPRECATION")
     private fun restoreFailure(state: Bundle) {
         val message = state.getString("message") ?: return launch()
+        lastCrash = state.getString("crashReason")?.let { reason ->
+            CrashReportDetails(reason, state.getString("crashTrace").orEmpty())
+        }
         showFailure(message, state.getBoolean("retry"), state.getParcelable<Intent>("fix"), state.getInt("fixLabel"))
     }
 
@@ -674,7 +682,7 @@ class LaunchActivity : EnginehostActivity() {
         when {
             crash != null -> {
                 HostEvents.record(this, (if (crash.byAndroid) "runtime ended: stopped by Android: " else "runtime ended: crashed: ") + crash.reason)
-                lastCrash = crash
+                lastCrash = CrashReportDetails(crash.reason, crash.trace)
                 showFailure(CrashWatch.sentence(this, crash), retry = true)
             }
             runtimeCovered -> {
@@ -747,6 +755,7 @@ class LaunchActivity : EnginehostActivity() {
         private const val STATE_COVERED = "covered"
         private const val STATE_STARTED = "started"
         private const val STATE_FAILURE = "launchFailure"
+        private const val MAX_SAVED_CRASH_TRACE = 8192
         private const val STATE_RESTART_PENDING = "restartPending"
         private const val STATE_RESTART_ARGUMENTS = "restartArguments"
         private const val STATE_SAVES_IN = "savesIn"
