@@ -399,7 +399,9 @@ class ControllerConfigActivity : EnginehostActivity(), InputManager.InputDeviceL
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         val target = capturing
         if (target != null && event.isControllerInput()) {
-            val range = capturableRanges(event.deviceId).maxByOrNull { abs(event.getAxisValue(it.axis)) }
+            val range = capturableRanges(event.deviceId)
+                .filter { event.canReadControllerAxis(it.axis) }
+                .maxByOrNull { abs(event.getAxisValue(it.axis)) }
             val value = range?.let { event.getAxisValue(it.axis) } ?: 0f
             if (range != null && abs(value) >= CAPTURE_THRESHOLD) {
                 store.set(target, ControllerBinding.Axis(range.axis, capturedDirection(target, value)))

@@ -236,10 +236,10 @@ class RuntimeControllerRouter(
     }
 
     fun motion(event: MotionEvent): Boolean {
-        if (event.actionMasked != MotionEvent.ACTION_MOVE) return false
         if (bindings.isBypassed() || !event.isControllerInput()) return false
         return actions.asSequence().mapNotNull { action ->
             val binding = bindings.get(action) as? ControllerBinding.Axis ?: return@mapNotNull null
+            if (!event.canReadControllerAxis(binding.axis)) return@mapNotNull null
             val raw = event.getAxisValue(binding.axis)
             val centered = if (raw.isFinite() && abs(raw) >= DEAD_ZONE) raw else 0f
             val value = when (binding.direction) {
@@ -272,6 +272,10 @@ internal fun KeyEvent.isControllerInput(): Boolean =
                 (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         } == true
 
-internal fun MotionEvent.isControllerInput(): Boolean =
-    (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-        (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+internal fun MotionEvent.isControllerInput(): Boolean = actionMasked == MotionEvent.ACTION_MOVE &&
+    (isFromSource(InputDevice.SOURCE_JOYSTICK) || isFromSource(InputDevice.SOURCE_GAMEPAD) ||
+        isFromSource(InputDevice.SOURCE_DPAD))
+
+internal fun MotionEvent.canReadControllerAxis(axis: Int): Boolean =
+    isFromSource(InputDevice.SOURCE_JOYSTICK) || isFromSource(InputDevice.SOURCE_GAMEPAD) ||
+        axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y
