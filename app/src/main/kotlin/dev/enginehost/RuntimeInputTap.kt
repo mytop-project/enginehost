@@ -181,13 +181,15 @@ private class HostWindowCallback(
         if (!onward.isControllerInput()) return delegate.dispatchKeyEvent(onward)
         return when {
             onward.action == KeyEvent.ACTION_DOWN && onward.repeatCount == 0 -> {
-                presses.down(onward.keyCode)
+                presses.down(onward.keyCode, onward.deviceId)
                 delegate.dispatchKeyEvent(onward)
             }
             onward.action == KeyEvent.ACTION_UP -> {
                 // A held release is delivered later as a copy: the framework may reuse this one.
                 var answer = true
-                val now = presses.up(onward.keyCode, KeyEvent(onward)) { answer = delegate.dispatchKeyEvent(it) }
+                val now = presses.up(onward.keyCode, KeyEvent(onward), onward.deviceId) {
+                    answer = delegate.dispatchKeyEvent(it)
+                }
                 if (now) answer else true
             }
             else -> delegate.dispatchKeyEvent(onward)
