@@ -60,7 +60,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
     private var activityResumed = false
 
     /** A frame has reached the screen: an engine's [EngineHost.fail] from here on is the game stopping, not a failed start. */
-    @Volatile private var showedGame = false
+    private var showedGame = false
     private var audioBridge: IsolatedAudioBridge? = null
     /**
      * Set once by [start]; also used from [frameStep] when the isolated
@@ -164,7 +164,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                                 gameFolder.absolutePath, installed.writesGameFolder, saveFolder.absolutePath,
                                 bridge?.pluginSideBuffer(), bridge?.sampleRate ?: 0,
                                 sandboxBroker, sandboxLearn,
-                                HostRuntimeCallback(activity) { showedGame },
+                                HostRuntimeCallback(activity, ::reportRuntimeStopped),
                             )
                         } finally {
                             // AIDL duplicates each descriptor across the binder call; this
@@ -532,7 +532,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
 /** [IEngineRuntimeCallback]: EngineHost calls that only this ("runtime") process's Activity, vibrator etc. can carry out. */
 private class HostRuntimeCallback(
     private val activity: RuntimeActivity,
-    private val showedGame: () -> Boolean,
+    private val onRuntimeFailure: (String) -> Unit,
 ) : IEngineRuntimeCallback.Stub() {
     override fun log(priority: Int, tag: String, message: String) {
         Log.println(priority, "enginehost/$tag", message)
@@ -571,7 +571,6 @@ private class HostRuntimeCallback(
     override fun replaceText(event: String): String? = GameText.replace(event)
 
     override fun fail(message: String) {
-        val prefix = if (showedGame()) RuntimeActivity.GAME_STOPPED else RuntimeActivity.STARTUP_FAILED
-        Async.onMain(activity) { activity.failAndFinish(prefix + message) }
+        Async.onMain(activity) { onRuntimeFailure(message) }
     }
 }
