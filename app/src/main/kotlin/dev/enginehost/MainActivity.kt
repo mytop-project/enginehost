@@ -304,6 +304,7 @@ class MainActivity : EnginehostActivity() {
             emptyList()
         }
         var matchingCard: View? = null
+        var previousStrip: LinearLayout? = null
         shelves.forEach { (title, games) ->
             container.addView(
                 (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { text = title },
@@ -314,6 +315,14 @@ class MainActivity : EnginehostActivity() {
                 if (card.tag == previousCard) matchingCard = card
                 strip.addView(card)
             }
+            previousStrip?.let { above ->
+                for (index in 0 until strip.childCount) {
+                    strip.getChildAt(index).nextFocusUpId = above.getChildAt(index.coerceAtMost(above.childCount - 1)).id
+                }
+                for (index in 0 until above.childCount) {
+                    above.getChildAt(index).nextFocusDownId = strip.getChildAt(index.coerceAtMost(strip.childCount - 1)).id
+                }
+            }
             container.addView(
                 HorizontalScrollView(this).apply {
                     isHorizontalScrollBarEnabled = false
@@ -322,6 +331,12 @@ class MainActivity : EnginehostActivity() {
             )
             // Up from the list lands on the last shelf's first card.
             grid.nextFocusUpId = strip.getChildAt(0).id
+            previousStrip = strip
+        }
+        previousStrip?.let { strip ->
+            for (index in 0 until strip.childCount) {
+                strip.getChildAt(index).nextFocusDownId = grid.id
+            }
         }
         scroll.visibility = if (shelves.isEmpty()) View.GONE else View.VISIBLE
         val shelfHeight = if (shelves.size > 2) {
