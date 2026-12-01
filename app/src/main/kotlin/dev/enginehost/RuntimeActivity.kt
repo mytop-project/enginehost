@@ -200,7 +200,7 @@ class RuntimeActivity : FragmentActivity() {
         val sandboxLearn = RuntimeSandbox.learning(resolved.plugin)
         val sandboxBroker = if (RuntimeSandbox.locksDown(resolved.plugin)) {
             RuntimeSandbox.brokerForIsolated(this, resolved.plugin, engineFolder, saveFolder)
-                ?: return failAndFinish(RuntimeSandbox.STARTUP_ERROR)
+                ?: return failAndFinish(RuntimeSandbox.BROKER_STARTUP_ERROR)
         } else {
             null
         }

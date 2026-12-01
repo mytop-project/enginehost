@@ -50,6 +50,7 @@ import java.io.File
 object RuntimeSandbox {
     private const val TAG = "EnginehostSandbox"
     internal const val STARTUP_ERROR = "Enginehost couldn't start the required sandbox, so the game wasn't started."
+    internal const val BROKER_STARTUP_ERROR = "Enginehost couldn't connect to the required sandbox broker. Try starting the game again."
 
     /** Once per process; the filter cannot be removed, and a second copy would add nothing. */
     fun apply() {
@@ -192,6 +193,7 @@ object RuntimeSandbox {
         }
         if (!served) {
             pair[1].close()
+            Log.w(TAG, "The sandbox broker did not confirm launch setup")
             return null
         }
         return pair[1]
