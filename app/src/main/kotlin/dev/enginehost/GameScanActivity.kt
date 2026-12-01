@@ -283,7 +283,7 @@ class GameScanActivity : EnginehostActivity() {
             else -> getString(R.string.scan_finished, summary.directoriesExamined, summary.found)
         }
         statusText.visibility = if (text == null) View.GONE else View.VISIBLE
-        if (statusText.text.toString() != text.orEmpty()) {
+        if (statusText.text.toString() != text?.toString().orEmpty()) {
             // Announce phase changes and results without reading every progress count.
             statusText.accessibilityLiveRegion = if (!running || state.stopping || state.phase != lastPhase) {
                 View.ACCESSIBILITY_LIVE_REGION_POLITE
