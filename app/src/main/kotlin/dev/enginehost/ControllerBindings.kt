@@ -241,10 +241,11 @@ class RuntimeControllerRouter(
         return actions.asSequence().mapNotNull { action ->
             val binding = bindings.get(action) as? ControllerBinding.Axis ?: return@mapNotNull null
             val raw = event.getAxisValue(binding.axis)
+            val centered = if (raw.isFinite() && abs(raw) >= DEAD_ZONE) raw else 0f
             val value = when (binding.direction) {
-                -1 -> (-raw).coerceAtLeast(0f)
-                1 -> raw.coerceAtLeast(0f)
-                else -> if (abs(raw) < DEAD_ZONE) 0f else raw
+                -1 -> if (centered < 0f) -centered else 0f
+                1 -> centered.coerceAtLeast(0f)
+                else -> centered
             }
             dispatch(action.id, value, event.deviceId, event.eventTime)
         }.fold(false) { consumed, current -> consumed || current }
