@@ -205,14 +205,14 @@ class MainActivity : EnginehostActivity() {
         if (!::browser.isInitialized) return super.hints()
         val hints = super.hints() + Hint("X", R.string.hint_filters) { browser.showFilters() } +
             Hint(START, R.string.add_games) { chooseHowToAdd() }
-        // A game on a shelf takes Y as a library row does.
-        (currentFocus?.tag as? ShelfGame)?.let { shelf ->
-            return hints + Hint("Y", R.string.hint_play) { withLibraryGame(shelf.game, ::launchGame) }
-        }
-        val focusedGame = browser.takeIf { currentFocus === grid }?.selectedRow()?.takeIf { it.kind == FindingKind.FOLDER }
+        val focusedGame = (currentFocus?.tag as? ShelfGame)?.game
+            ?: browser.takeIf { currentFocus === grid }?.selectedRow()
             ?: return hints
         // A opens the game's own screen; Y skips it and plays.
-        return hints + Hint("Y", R.string.hint_play) { withLibraryGame(focusedGame, ::launchGame) }
+        val gameHints = hints + Hint(SELECT, R.string.hint_game_options) { showFavouriteAction(focusedGame) }
+        return if (focusedGame.kind == FindingKind.FOLDER || currentFocus?.tag is ShelfGame) {
+            gameHints + Hint("Y", R.string.hint_play) { withLibraryGame(focusedGame, ::launchGame) }
+        } else gameHints
     }
 
     override fun onStart() {

@@ -21,6 +21,7 @@
     <string name="add_folder_of_games">A folder of games</string>
     <string name="add_folder_of_games_detail">Look inside a folder and choose which of the games found there to add.</string>
     <string name="hint_play">Play</string>
+    <string name="hint_game_options">Game options</string>
     <string name="open_game_description">%1$s: open this game</string>
     <string name="games_empty">No games yet. Add a folder with your games and Enginehost finds them for you.</string>
     <string name="shelf_continue">Continue playing</string>

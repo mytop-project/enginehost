@@ -205,7 +205,8 @@ abstract class EnginehostActivity : AppCompatActivity() {
 
     private fun owns(keyCode: Int): Boolean =
         keyCode in OWNED_BUTTONS || (destination != null && keyCode in SECTION_BUTTONS) ||
-            (keyCode == KeyEvent.KEYCODE_BUTTON_START && hints().any { it.button == START })
+            (keyCode == KeyEvent.KEYCODE_BUTTON_START && hints().any { it.button == START }) ||
+            (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && hints().any { it.button == SELECT })
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!owns(keyCode)) return super.onKeyDown(keyCode, event)
@@ -241,6 +242,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
         val button = when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_X -> "X"
             KeyEvent.KEYCODE_BUTTON_START -> START
+            KeyEvent.KEYCODE_BUTTON_SELECT -> SELECT
             else -> "Y"
         }
         if (!event.isCanceled) hints().firstOrNull { it.button == button }?.press?.invoke()
@@ -312,6 +314,7 @@ abstract class EnginehostActivity : AppCompatActivity() {
     protected companion object {
         /** A screen's one way to add something (Home's Add games), on the hint row and on Start. */
         const val START = "Start"
+        const val SELECT = "Select"
 
         val OWNED_BUTTONS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y)
 
