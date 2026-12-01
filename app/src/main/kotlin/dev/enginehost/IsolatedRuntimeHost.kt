@@ -72,6 +72,13 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
      * shown at all.
      */
     private var onLaunchFailure: ((String) -> Unit)? = null
+    private var runtimeFailureReported = false
+
+    private fun reportRuntimeStopped(message: String) {
+        if (runtimeFailureReported || !Async.alive(activity)) return
+        runtimeFailureReported = true
+        onLaunchFailure?.invoke(message) ?: activity.finish()
+    }
 
     fun start(
         installed: InstalledPlugin,
@@ -243,7 +250,11 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
             override fun onServiceDisconnected(name: ComponentName) {
                 if (connection !== this) return
                 service = null
-                settle { onFailure("The isolated runtime disconnected during startup") }
+                val failedStartup = settle { onFailure("The isolated runtime disconnected during startup") }
+                if (!failedStartup && view != null) {
+                    stepping = false
+                    reportRuntimeStopped("The isolated runtime disconnected while the game was running")
+                }
             }
 
             override fun onBindingDied(name: ComponentName) = onServiceDisconnected(name)
@@ -371,12 +382,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                 stepping = false
                 logIsolatedDeath(error)
                 Async.onMain(activity) {
-                    val onFailure = onLaunchFailure
-                    if (onFailure != null) {
-                        onFailure("the isolated runtime stopped: " + (error.message ?: error.javaClass.simpleName))
-                    } else {
-                        activity.finish()
-                    }
+                    reportRuntimeStopped("The isolated runtime stopped: " + (error.message ?: error.javaClass.simpleName))
                 }
                 return
             }
