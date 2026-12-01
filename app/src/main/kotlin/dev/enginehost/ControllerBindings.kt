@@ -224,7 +224,8 @@ class RuntimeControllerRouter(
 
     /** Fixed for the session: the set is the scope's, and the scope is the game's. */
     private val actions = bindings.actions()
-    private val held = mutableMapOf<Pair<String, Int>, String>()
+    private data class HeldInput(val binding: ControllerBinding, val descriptor: String)
+    private val held = mutableMapOf<Pair<ControllerAction, Int>, HeldInput>()
 
     fun key(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
@@ -233,10 +234,14 @@ class RuntimeControllerRouter(
             releaseHeld()
             return false
         }
+        releaseChangedBindings(event.eventTime)
         val value = if (event.action == KeyEvent.ACTION_UP) 0f else 1f
         return actions.asSequence()
-            .filter { (bindings.get(it) as? ControllerBinding.Key)?.keyCode == event.keyCode }
-            .map { dispatch(it.id, value, event.deviceId, event.eventTime) }
+            .mapNotNull { action ->
+                val binding = bindings.get(action) as? ControllerBinding.Key ?: return@mapNotNull null
+                if (binding.keyCode == event.keyCode) dispatch(action, binding, value, event.deviceId, event.eventTime)
+                else null
+            }
             .fold(false) { consumed, current -> consumed || current }
     }
 
@@ -246,6 +251,7 @@ class RuntimeControllerRouter(
             releaseHeld()
             return false
         }
+        releaseChangedBindings(event.eventTime)
         return actions.asSequence().mapNotNull { action ->
             val binding = bindings.get(action) as? ControllerBinding.Axis ?: return@mapNotNull null
             if (!event.canReadControllerAxis(binding.axis)) return@mapNotNull null
@@ -256,28 +262,35 @@ class RuntimeControllerRouter(
                 1 -> centered.coerceAtLeast(0f)
                 else -> centered
             }
-            dispatch(action.id, value, event.deviceId, event.eventTime)
+            dispatch(action, binding, value, event.deviceId, event.eventTime)
         }.fold(false) { consumed, current -> consumed || current }
     }
 
     private fun dispatch(
-        action: String, value: Float, deviceId: Int, time: Long,
+        action: ControllerAction, binding: ControllerBinding, value: Float, deviceId: Int, time: Long,
         descriptor: String = InputDevice.getDevice(deviceId)?.descriptor.orEmpty(),
     ): Boolean {
         val consumed = runCatching {
-            plugin()?.onControllerEvent(EngineControllerEvent(action, value, deviceId, descriptor, time)) == true
+            plugin()?.onControllerEvent(EngineControllerEvent(action.id, value, deviceId, descriptor, time)) == true
         }.getOrDefault(false)
         if (value == 0f) held.remove(action to deviceId)
-        else if (consumed) held[action to deviceId] = descriptor
+        else if (consumed) held[action to deviceId] = HeldInput(binding, descriptor)
         return consumed
+    }
+
+    private fun releaseChangedBindings(time: Long) {
+        held.toList().forEach { (key, input) ->
+            val (action, deviceId) = key
+            if (bindings.get(action) != input.binding) dispatch(action, input.binding, 0f, deviceId, time, input.descriptor)
+        }
     }
 
     internal fun releaseHeld(deviceId: Int? = null) {
         if (held.isEmpty()) return
         val time = android.os.SystemClock.uptimeMillis()
-        held.toList().forEach { (key, descriptor) ->
+        held.toList().forEach { (key, input) ->
             val (action, heldDevice) = key
-            if (deviceId == null || deviceId == heldDevice) dispatch(action, 0f, heldDevice, time, descriptor)
+            if (deviceId == null || deviceId == heldDevice) dispatch(action, input.binding, 0f, heldDevice, time, input.descriptor)
         }
     }
 
