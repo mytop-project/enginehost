@@ -84,7 +84,7 @@ interface IEngineRuntimeService {
      * "Audio"), so a step() call itself is a few bytes regardless of
      * picture size.
      */
-    void setFrameBuffer(in ParcelFileDescriptor buffer);
+    void setFrameBuffer(in ParcelFileDescriptor buffer, int width, int height);
 
     /**
      * One frame. Exactly EngineStepDriven.step()'s own return contract --

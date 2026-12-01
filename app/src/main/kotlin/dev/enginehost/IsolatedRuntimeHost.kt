@@ -203,7 +203,7 @@ internal class IsolatedRuntimeHost(private val activity: RuntimeActivity) {
                             runCatching { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE) }.getOrNull()
                         }
                         val frameBufferAttached = framePfd?.let {
-                            runCatching { svc.setFrameBuffer(it) }
+                            runCatching { svc.setFrameBuffer(it, width, height) }
                                 .onFailure { error -> Log.w(TAG, "Isolated frame buffer handoff failed", error) }
                                 .isSuccess
                         } == true

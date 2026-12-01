@@ -268,27 +268,36 @@ class IsolatedRuntimeService : Service() {
         override fun pixelHeight(): Int = stepDriven?.pixelHeight() ?: 0
 
         /** The host's own frame buffer (docs/engine-sandbox.md "Audio" precedent); see the AIDL doc comment. */
-        override fun setFrameBuffer(buffer: ParcelFileDescriptor) {
+        override fun setFrameBuffer(buffer: ParcelFileDescriptor, width: Int, height: Int) {
             heldFds += buffer
+            frameWidth = width
+            frameHeight = height
             frameBufferFd = buffer
         }
 
         private var frameBufferFd: ParcelFileDescriptor? = null
+        private var frameWidth = 0
+        private var frameHeight = 0
         private var frameScratch: IntArray = IntArray(0)
         private var frameBytes: ByteArray = ByteArray(0)
 
-        override fun step(): Int = runCatching {
+        override fun step(): Int {
             // An engine that ends with exit() (ONScripter's quit, for one)
             // ends the game, not the process: see IsolatedVfs.engineExited.
-            if (IsolatedVfs.engineExited) return@runCatching -1
-            val driven = stepDriven ?: return@runCatching -1
+            if (IsolatedVfs.engineExited) return -1
+            val driven = stepDriven ?: return -1
             val width = driven.pixelWidth()
             val height = driven.pixelHeight()
-            if (frameScratch.size != width * height) frameScratch = IntArray(width * height)
-            val band = driven.step(frameScratch)
-            if (band > 0) writeChangedRows(width, band)
-            band
-        }.onFailure { Log.e(TAG, "step failed", it) }.getOrDefault(-1)
+            check(frameBufferFd != null && width == frameWidth && height == frameHeight) {
+                "The isolated game changed its picture size after startup"
+            }
+            return runCatching {
+                if (frameScratch.size != width * height) frameScratch = IntArray(width * height)
+                val band = driven.step(frameScratch)
+                if (band > 0) writeChangedRows(width, band)
+                band
+            }.onFailure { Log.e(TAG, "step failed", it) }.getOrDefault(-1)
+        }
 
         /**
          * Copies the rows [band] says changed into [frameBufferFd] at
