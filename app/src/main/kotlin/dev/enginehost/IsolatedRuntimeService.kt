@@ -291,12 +291,19 @@ class IsolatedRuntimeService : Service() {
             check(frameBufferFd != null && width == frameWidth && height == frameHeight) {
                 "The isolated game changed its picture size after startup"
             }
-            return runCatching {
+            val band = runCatching {
                 if (frameScratch.size != width * height) frameScratch = IntArray(width * height)
-                val band = driven.step(frameScratch)
-                if (band > 0) writeChangedRows(width, band)
-                band
+                driven.step(frameScratch)
             }.onFailure { Log.e(TAG, "step failed", it) }.getOrDefault(-1)
+            if (band > 0) {
+                try {
+                    writeChangedRows(width, band)
+                } catch (error: Exception) {
+                    Log.e(TAG, "Could not transfer isolated frame rows", error)
+                    throw IllegalStateException("Could not transfer the isolated game's picture")
+                }
+            }
+            return band
         }
 
         /**
@@ -308,9 +315,10 @@ class IsolatedRuntimeService : Service() {
          * path" -- see the AIDL doc comment on setFrameBuffer).
          */
         private fun writeChangedRows(width: Int, band: Int) {
-            val fd = frameBufferFd ?: return
+            val fd = checkNotNull(frameBufferFd)
             val top = band ushr 16
             val rows = band and 0xffff
+            check(rows > 0 && top + rows <= frameHeight) { "Invalid changed frame rows" }
             val byteLength = rows * width * 4
             if (frameBytes.size < byteLength) frameBytes = ByteArray(byteLength)
             ByteBuffer.wrap(frameBytes, 0, byteLength).order(ByteOrder.nativeOrder())
@@ -319,7 +327,7 @@ class IsolatedRuntimeService : Service() {
             var done = 0
             while (done < byteLength) {
                 val n = Os.pwrite(fd.fileDescriptor, frameBytes, done, byteLength - done, byteOffset + done)
-                if (n <= 0) break
+                check(n > 0) { "Incomplete frame buffer write" }
                 done += n
             }
         }
