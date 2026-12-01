@@ -80,7 +80,7 @@ class LaunchActivity : EnginehostActivity() {
         setContentView(R.layout.activity_launch)
         findViewById<Button>(R.id.cancelButton).setOnClickListener { cancel() }
         findViewById<Button>(R.id.retryButton).setOnClickListener {
-            val fix = failureFix
+            val fix = failure?.fix
             if (fix == null) {
                 launch()
             } else {
@@ -97,16 +97,15 @@ class LaunchActivity : EnginehostActivity() {
                 override fun handleOnBackPressed() = cancel()
             },
         )
-        // Recreated with no runtime started (planning was under way, or a
-        // failure or a question was showing), nothing would carry the screen
-        // past "Starting…": the old planning result went to the screen that
-        // was destroyed. It plans again (review, 2026-10-16). With a runtime
-        // started, this screen waits for its result as before.
+        val previousFailure = savedInstanceState?.getBundle(STATE_FAILURE)
+        // Restore an actionable failure before considering another launch.
+        // An interrupted planning pass can still be run again.
         when {
             restartPending -> {
                 showStarting()
                 launchWhenRuntimeGone(attempt = 1)
             }
+            previousFailure != null && !runtimeStarted -> restoreFailure(previousFailure)
             !runtimeStarted -> launch()
             else -> showTitle(null)
         }
@@ -121,6 +120,14 @@ class LaunchActivity : EnginehostActivity() {
         outState.putLong(STATE_SESSION_AT, sessionStartedAt)
         outState.putString(STATE_SAVES_IN, savesIn)
         outState.putString(STATE_SAVE_ROOT_REFUSED, saveRootRefused)
+        failure?.let { failed ->
+            outState.putBundle(STATE_FAILURE, Bundle().apply {
+                putString("message", failed.message)
+                putBoolean("retry", failed.retry)
+                putParcelable("fix", failed.fix)
+                putInt("fixLabel", failed.fixLabel)
+            })
+        }
     }
 
     /** Earlier saves were offered on this screen and answered; a retry or restart does not ask again. */
@@ -486,6 +493,7 @@ class LaunchActivity : EnginehostActivity() {
     }
 
     private fun showStarting() {
+        failure = null
         val retry = findViewById<View>(R.id.retryButton)
         val report = findViewById<View>(R.id.reportButton)
         val cancel = findViewById<Button>(R.id.cancelButton)
@@ -499,14 +507,20 @@ class LaunchActivity : EnginehostActivity() {
         cancel.setText(R.string.cancel)
     }
 
-    /** What fixes the failure showing, in place of Try again ([GameRunner.Plan.Failure.fix]). */
-    private var failureFix: Intent? = null
+    private data class LaunchFailure(val message: String, val retry: Boolean, val fix: Intent?, val fixLabel: Int)
+    private var failure: LaunchFailure? = null
+
+    @Suppress("DEPRECATION")
+    private fun restoreFailure(state: Bundle) {
+        val message = state.getString("message") ?: return launch()
+        showFailure(message, state.getBoolean("retry"), state.getParcelable<Intent>("fix"), state.getInt("fixLabel"))
+    }
 
     /** The game is not running and the person is owed a sentence about why. */
     private fun showFailure(message: String, retry: Boolean, fix: Intent? = null, fixLabel: Int = 0) {
         runtimeStarted = false
         restartPending = false
-        failureFix = fix
+        failure = LaunchFailure(message, retry, fix, fixLabel)
         findViewById<Button>(R.id.retryButton).setText(if (fix != null) fixLabel else R.string.launch_retry)
         findViewById<TextView>(R.id.launchStatus).apply {
             text = message
@@ -722,6 +736,7 @@ class LaunchActivity : EnginehostActivity() {
         private const val EXIT_RECORD_MAX_ATTEMPTS = 15
         private const val STATE_COVERED = "covered"
         private const val STATE_STARTED = "started"
+        private const val STATE_FAILURE = "launchFailure"
         private const val STATE_RESTART_PENDING = "restartPending"
         private const val STATE_RESTART_ARGUMENTS = "restartArguments"
         private const val STATE_SAVES_IN = "savesIn"
