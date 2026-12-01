@@ -250,8 +250,8 @@ class RuntimeActivity : FragmentActivity() {
         controllers.motion(event) || super.dispatchGenericMotionEvent(event)
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
         if (!hasFocus && runtimeStarted) controllers.releaseHeld()
+        super.onWindowFocusChanged(hasFocus)
     }
 
     override fun onPause() {
@@ -268,6 +268,7 @@ class RuntimeActivity : FragmentActivity() {
     }
     override fun onDestroy() {
         getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(controllerDevices)
+        if (runtimeStarted) controllers.releaseHeld()
         callPlugin("destroy") { onDestroy() }
         isolatedRuntime?.destroy()
         isolatedRuntime = null
