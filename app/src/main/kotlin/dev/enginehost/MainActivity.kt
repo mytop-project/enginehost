@@ -37,6 +37,7 @@ class MainActivity : EnginehostActivity() {
     private lateinit var browser: LibraryBrowser
     private lateinit var grid: GridView
     private var emptyStateGeneration = 0
+    private val favouriteWrites = mutableSetOf<String>()
     private var observingDroidtopLibrary = false
     private val droidtopLibraryChanged: () -> Unit = {
         Async.onMain(this) {
@@ -81,6 +82,11 @@ class MainActivity : EnginehostActivity() {
             },
             onOpen = { row -> withLibraryGame(row, ::openGame) },
         )
+        grid.setOnItemLongClickListener { _, _, position, _ ->
+            val game = browser.shownRows().getOrNull(position) ?: return@setOnItemLongClickListener false
+            showFavouriteAction(game)
+            true
+        }
         savedInstanceState?.let { browser.restoreState(it) }
         if (resources.configuration.screenWidthDp >= SizeClass.EXPANDED_MIN_DP) setUpPane(savedInstanceState)
 
@@ -153,6 +159,23 @@ class MainActivity : EnginehostActivity() {
         if (page != null) showInPane(game, focus = true) else startActivity(GameActivity.intent(this, game))
     }
 
+    private fun showFavouriteAction(game: GameRow) {
+        val label = if (game.favourite) R.string.action_remove_favourite else R.string.action_add_favourite
+        Sheet(this).title(game.name).choice(label) { writeFavourite(game, !game.favourite) }.show()
+    }
+
+    private fun writeFavourite(game: GameRow, favourite: Boolean) {
+        if (!favouriteWrites.add(game.path)) return
+        Async.load(this, work = { library.setFavourite(File(game.path), favourite) }, failed = {
+            favouriteWrites.remove(game.path)
+            Toast.makeText(this, R.string.favourite_write_failed, Toast.LENGTH_SHORT).show()
+        }) {
+            favouriteWrites.remove(game.path)
+            browser.reload()
+            refreshGamePane()
+        }
+    }
+
     private fun withLibraryGame(row: GameRow, action: (File) -> Unit) {
         val game = File(row.path)
         if (!row.favourite) {
@@ -167,12 +190,7 @@ class MainActivity : EnginehostActivity() {
                 Sheet(this).title(row.name)
                     .message(R.string.favourite_folder_missing)
                     .choice(android.R.string.cancel) {}
-                    .choice(R.string.action_remove_favourite) {
-                        Async.load(this, work = { library.setFavourite(game, false) },
-                            failed = { Toast.makeText(this, R.string.favourite_write_failed, Toast.LENGTH_SHORT).show() }) {
-                            browser.reload()
-                        }
-                    }.show()
+                    .choice(R.string.action_remove_favourite) { writeFavourite(row, false) }.show()
             }
         }
     }
@@ -393,6 +411,10 @@ class MainActivity : EnginehostActivity() {
             }
         }
         card.setOnClickListener { withLibraryGame(game, ::openGame) }
+        card.setOnLongClickListener {
+            showFavouriteAction(game)
+            true
+        }
         return card
     }
 
