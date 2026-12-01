@@ -311,7 +311,8 @@ class MainActivity : EnginehostActivity() {
     private fun upFromList(): Int = firstNotice() ?: R.id.addGamesButton
 
     /** The game a shelf card stands for, held as the card's tag so Y can play it. */
-    private data class ShelfGame(val shelfTitle: String, val game: GameRow)
+    private data class ShelfGame(val shelfKey: String, val game: GameRow)
+    private data class HomeShelf(val key: String, val title: String, val games: List<GameRow>)
 
     /**
      * Home's shelves (tracker#236): Continue playing, Favourites, Recently added, and engine lines, above
@@ -338,26 +339,27 @@ class MainActivity : EnginehostActivity() {
         val short = resources.configuration.screenHeightDp < SizeClass.SHORT_HEIGHT_DP
         val shelves = if (loaded != null && browser.filter.unfiltered) {
             listOf(
-                getString(R.string.shelf_continue) to loaded.continuePlaying,
-                getString(R.string.shelf_favourites) to loaded.favourites,
-                getString(R.string.sort_added) to loaded.recentlyAdded,
+                HomeShelf("continue", getString(R.string.shelf_continue), loaded.continuePlaying),
+                HomeShelf("favourites", getString(R.string.shelf_favourites), loaded.favourites),
+                HomeShelf("recent", getString(R.string.sort_added), loaded.recentlyAdded),
             )
-                .plus(loaded.engineLines.toList())
-                .filter { it.second.isNotEmpty() }
+                .plus(loaded.playlists.map { (playlist, games) -> HomeShelf("playlist:${playlist.id}", playlist.name, games) })
+                .plus(loaded.engineLines.map { (engine, games) -> HomeShelf("engine:$engine", engine, games) })
+                .filter { it.games.isNotEmpty() }
                 .let { if (short) it.take(1) else it }
         } else {
             emptyList()
         }
         var matchingCard: View? = null
         var previousStrip: LinearLayout? = null
-        shelves.forEach { (title, games) ->
+        shelves.forEach { (key, title, games) ->
             container.addView(
                 (layoutInflater.inflate(R.layout.item_group_heading, container, false) as TextView).apply { text = title },
             )
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             games.forEach { game ->
-                val card = shelfCard(game, strip, title)
-                if (previousCard?.shelfTitle == title && previousCard?.game?.path == game.path) matchingCard = card
+                val card = shelfCard(game, strip, key)
+                if (previousCard?.shelfKey == key && previousCard?.game?.path == game.path) matchingCard = card
                 strip.addView(card)
             }
             previousStrip?.let { above ->
@@ -395,10 +397,10 @@ class MainActivity : EnginehostActivity() {
         }
     }
 
-    private fun shelfCard(game: GameRow, parent: ViewGroup, shelfTitle: String): View {
+    private fun shelfCard(game: GameRow, parent: ViewGroup, shelfKey: String): View {
         val card = layoutInflater.inflate(R.layout.item_shelf_card, parent, false)
         card.id = View.generateViewId()
-        card.tag = ShelfGame(shelfTitle, game)
+        card.tag = ShelfGame(shelfKey, game)
         card.contentDescription = getString(R.string.open_game_description, game.name)
         card.findViewById<TextView>(R.id.shelfTitle).text = game.name
         GameArt.bind(card.findViewById(R.id.shelfArt), game)
@@ -584,7 +586,10 @@ class MainActivity : EnginehostActivity() {
                             .choice(R.string.playlist_open_game) { openGame(game) }
                             .choice(R.string.playlist_remove_game) {
                                 Async.load(this@MainActivity, work = { library.removePlaylistGame(playlist.id, entry.path) },
-                                    failed = { playlistError() }) { showPlaylistGames(playlist, offset) }
+                                    failed = { playlistError() }) {
+                                    browser.reloadSoon()
+                                    showPlaylistGames(playlist, offset)
+                                }
                             }.show()
                     }
                 }
@@ -615,7 +620,10 @@ class MainActivity : EnginehostActivity() {
     }
 
     private fun changePlaylist(work: () -> Unit) {
-        Async.load(this, work = work, failed = { playlistError() }) { showPlaylists() }
+        Async.load(this, work = work, failed = { playlistError() }) {
+            browser.reloadSoon()
+            showPlaylists()
+        }
     }
 
     private fun playlistError() {

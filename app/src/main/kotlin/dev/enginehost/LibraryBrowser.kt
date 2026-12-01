@@ -236,6 +236,7 @@ class LibraryBrowser(
         val favourites: List<GameRow>,
         val recentlyAdded: List<GameRow>,
         val engineLines: Map<String, List<GameRow>>,
+        val playlists: List<Pair<GameLibraryStore.Playlist, List<GameRow>>>,
     )
 
     /** Reads shelves for the current library query, returning null if they could not be read. */
@@ -249,6 +250,7 @@ class LibraryBrowser(
                     favourites = library.query(LibraryFilter(favourites = true, sort = SortOrder.RECENTLY_PLAYED), SHELF_SIZE),
                     recentlyAdded = library.query(LibraryFilter(sort = SortOrder.RECENTLY_ADDED), SHELF_SIZE),
                     engineLines = library.engineLineShelves(SHELF_SIZE),
+                    playlists = library.playlistShelves(SHELF_SIZE),
                 )
             }.getOrNull()
             Async.onMain(activity) {

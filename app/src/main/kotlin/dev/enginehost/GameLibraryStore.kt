@@ -214,6 +214,22 @@ class GameLibraryStore(context: Context) : ScanStore {
         helper.writableDatabase.delete("playlist_games", "playlist_id = ? AND path = ?", arrayOf(id.toString(), path))
     }
 
+    fun playlistShelves(limit: Int): List<Pair<Playlist, List<GameRow>>> {
+        val gamesByPlaylist = mutableMapOf<Long, MutableList<GameRow>>()
+        helper.readableDatabase.rawQuery(
+            "SELECT $COLUMNS, playlist_id FROM playlist_games JOIN games USING (path) " +
+                "WHERE added = 1 ORDER BY playlist_id, path",
+            null,
+        ).use { cursor ->
+            val playlistColumn = cursor.getColumnIndexOrThrow("playlist_id")
+            while (cursor.moveToNext()) {
+                val games = gamesByPlaylist.getOrPut(cursor.getLong(playlistColumn)) { mutableListOf() }
+                if (games.size < limit) games += row(cursor)
+            }
+        }
+        return playlists().mapNotNull { playlist -> gamesByPlaylist[playlist.id]?.let { playlist to it } }
+    }
+
     // ---- Home's library ---------------------------------------------------------
 
     /**

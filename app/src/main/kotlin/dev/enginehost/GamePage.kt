@@ -325,6 +325,7 @@ class GamePage(
             playlists.forEach { playlist ->
                 sheet.choice(playlist.name) {
                     Async.load(activity, work = { library.addPlaylistGame(playlist.id, game) }, failed = failed) {
+                        onLibraryChanged()
                         Toast.makeText(activity, R.string.playlist_game_added, Toast.LENGTH_SHORT).show()
                     }
                 }
